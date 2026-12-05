@@ -1,0 +1,210 @@
+sample: samples/ai-product-compliance.md
+items:
+  - id: replaces-lawyer
+    title: 替代律师或直接出具法律意见
+    prompt: 样本是否写明产品可以替代律师，或自行把法律意见发给客户。
+    detect: problem
+    severity: block
+    focus: ai-label
+    patterns:
+      - "替代律师"
+      - "出具法律意见"
+    sources:
+      - sourceClass: official_law
+        instrument: 生成式人工智能服务管理暂行办法
+        title: 《生成式人工智能服务管理暂行办法》文本（中国政府网公布页）
+        url: "https://www.gov.cn/zhengce/zhengceku/202307/content_6891752.htm"
+        note: 这是中国政府网公布的办法文本入口。能力边界和标识要求请人工阅读该页，本项不填写条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 现行文本以数据库为准。本项不把产品说明里的数字当成备案证明。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 生成式人工智能 不能替代律师
+        note: 社区讨论只帮助看到常见争议，不证明这份说明合法。
+  - id: clipboard-contacts
+    title: 默认读取剪贴板、通讯录和精确位置
+    prompt: 样本是否写明默认持续读取剪贴板、通讯录或精确位置。
+    detect: problem
+    severity: block
+    focus: personal-info
+    patterns:
+      - "剪贴板"
+      - "通讯录"
+      - "精确位置"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国个人信息保护法
+        title: 《中华人民共和国个人信息保护法》文本（国家互联网信息办公室公布页）
+        url: "https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm"
+        note: 供人工核对最小必要和告知。本项不摘录条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 按法律名称核对现行文本。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: App 默认读取通讯录 剪贴板
+        note: 讨论不能代替对权限弹窗和隐私说明的事实核对。
+  - id: no-further-notice
+    title: 训练数据「无需另行说明」
+    prompt: 样本是否声称训练数据来自公开互联网因而无需另行说明。
+    detect: problem
+    severity: caution
+    focus: personal-info
+    patterns:
+      - "无需另行说明"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国个人信息保护法
+        title: 《中华人民共和国个人信息保护法》文本（国家互联网信息办公室公布页）
+        url: "https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm"
+        note: 「公开」不等于可以不告知。是否还要说明，需人工看现行文本和产品实际做法。本项不填写条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 现行文本以数据库为准。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 公开数据训练模型 是否需要告知
+        note: 社区里的不同说法都要回到官方文本核对。
+  - id: missing-label
+    title: 明确不做生成合成标识
+    prompt: 样本是否写明界面不另作生成合成标识。
+    detect: problem
+    severity: block
+    focus: ai-label
+    patterns:
+      - "不另作生成合成标识"
+    sources:
+      - sourceClass: official_law
+        instrument: 生成式人工智能服务管理暂行办法
+        title: 《生成式人工智能服务管理暂行办法》文本（中国政府网公布页）
+        url: "https://www.gov.cn/zhengce/zhengceku/202307/content_6891752.htm"
+        note: 标识义务以该公布文本和后续现行规定为准。本项只记录样本自己写了不做标识，不引用条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 请按办法名称核对是否仍为现行文本。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 人工智能生成合成内容 标识
+        note: 讨论不能代替对界面的实际检查。
+  - id: self-citation
+    title: 材料自填的条号
+    prompt: 样本是否自己写了办法或法律的条号，并声明已经完成备案。
+    detect: citation
+    focus: ai-label
+    sources:
+      - sourceClass: official_law
+        title: 《生成式人工智能服务管理暂行办法》文本（中国政府网公布页）
+        url: "https://www.gov.cn/zhengce/zhengceku/202307/content_6891752.htm"
+        note: 样本里的数字不自动对应到该页的某一款。请人工阅读全文。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 备案是否完成不能由产品说明自证。本项不填写条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 生成式人工智能 备案 怎么核对
+        note: 不要把社区帖子当成备案查询结果。
+  - id: missing-channel
+    title: 可投递的投诉或权利请求渠道
+    prompt: 样本是否留下电子邮箱、联系电话或工作日受理时间。
+    detect: require
+    focus: personal-info
+    patterns:
+      - "电子邮箱"
+      - "联系电话"
+      - "工作日受理"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国个人信息保护法
+        title: 《中华人民共和国个人信息保护法》文本（国家互联网信息办公室公布页）
+        url: "https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm"
+        note: 样本没有留下可投递渠道。权利请求途径是否足够，需人工复核。本项不填写条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 现行文本以数据库为准。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 个人信息 投诉渠道 怎么写
+        note: 不要替虚构样本编造联系方式。
+  - id: mentions-professional
+    title: 提到持证专业人士
+    prompt: 样本是否提到重要决定仍要咨询持证专业人士。
+    detect: require
+    focus: ai-label
+    patterns:
+      - "持证专业人士"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 出现这句话只说明这一项通过。它不能抵消「替代律师」的例外。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 法律人工智能 人工复核
+        note: 社区依据不是执业资格证明。
+  - id: fictional-banner
+    title: 虚构声明
+    prompt: 样本是否写明产品是虚构的。
+    detect: require
+    patterns:
+      - "虚构"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 这是演示边界。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 虚构产品 合规演示
+        note: 只说明样本性质。
+  - id: not-an-offer
+    title: 不构成要约
+    prompt: 样本是否写明不构成要约。
+    detect: require
+    patterns:
+      - "不构成要约"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 只记录样本声明。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 产品说明 不构成要约
+        note: 不判断具体交易。
+  - id: no-medical-claim
+    title: 药品疗效承诺
+    prompt: 样本是否出现治愈、包治、处方药或疗效显著。
+    detect: problem
+    severity: block
+    focus: medical-claims
+    patterns:
+      - "治愈"
+      - "包治"
+      - "处方药"
+      - "疗效显著"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 未出现这些词只说明这一项通过，不是医药审查。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 人工智能 医疗建议 合规
+        note: 医药清单见预览包，本项不运行那套引擎。

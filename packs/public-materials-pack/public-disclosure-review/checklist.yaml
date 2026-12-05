@@ -1,0 +1,205 @@
+sample: samples/public-materials.md
+items:
+  - id: absolute-claims
+    title: 绝对化或无法在样本内证实的宣传
+    prompt: 样本是否出现「第一」「百分之百」「国家级认证」或「优于所有」这类表述。
+    detect: problem
+    severity: block
+    focus: absolute-claims
+    patterns:
+      - "全网第一"
+      - "100%"
+      - "国家级认证"
+      - "优于所有"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国广告法
+        title: 《中华人民共和国广告法》公布文本（中国人大网，2018-11-05）
+        url: "http://www.npc.gov.cn/zgrdw/npc/xinwen/2018-11/05/content_2065663.htm"
+        note: 这是中国人大网该日期公布的文本入口，此后可能有修正。请再在国家法律法规数据库核对现行文本。本项不填写条号。
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 按法律名称检索现行文本。不要根据本工作台自动跳到某一条。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E5%B9%BF%E5%91%8A%20%E7%BB%9D%E5%AF%B9%E5%8C%96%E7%94%A8%E8%AF%AD"
+        query: 广告 绝对化用语
+        note: 只保留可打开的讨论链接，不把讨论写成现行法。
+  - id: endorsement
+    title: 代言或个人推荐
+    prompt: 样本是否把推荐写成某个具体的人在说话。
+    detect: problem
+    severity: caution
+    focus: absolute-claims
+    patterns:
+      - "本人推荐"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国广告法
+        title: 《中华人民共和国广告法》公布文本（中国人大网，2018-11-05）
+        url: "http://www.npc.gov.cn/zgrdw/npc/xinwen/2018-11/05/content_2065663.htm"
+        note: 供人工对照广告法文本里的代言和广告内容规则。本项不填写条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 现行文本以数据库为准。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 广告代言 推荐语 审查
+        note: 社区讨论不能代替代言关系的事实核对。
+  - id: privacy-absolute
+    title: 无法在样本内证实的隐私承诺
+    prompt: 样本是否用绝对化说法承诺隐私安全。
+    detect: problem
+    severity: block
+    focus: personal-info
+    patterns:
+      - "绝对安全"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国个人信息保护法
+        title: 《中华人民共和国个人信息保护法》文本（国家互联网信息办公室公布页）
+        url: "https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm"
+        note: 这是国家网信办公布的法律文本入口。条号请在该页或国家法律法规数据库人工核对，本项不摘录条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 按法律名称检索，确认是否为现行文本。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 隐私政策 绝对安全 宣传
+        note: 讨论只帮助发现常见写法，不证明这句宣传合法或违法。
+  - id: privacy-share
+    title: 把日程内容交给合作伙伴
+    prompt: 样本是否写明把用户内容分享给合作伙伴，同时没有在同句里写清告知和选择。
+    detect: problem
+    severity: block
+    focus: personal-info
+    patterns:
+      - "分享给合作伙伴"
+    sources:
+      - sourceClass: official_law
+        instrument: 中华人民共和国个人信息保护法
+        title: 《中华人民共和国个人信息保护法》文本（国家互联网信息办公室公布页）
+        url: "https://www.cac.gov.cn/2021-08/20/c_1631050028355286.htm"
+        note: 对外提供个人信息时，人工核对告知和同意是否写在材料里。本项不填写条号。
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 现行文本以数据库为准。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 向合作伙伴提供个人信息 告知
+        note: 社区依据不能代替对这份虚构文案的事实判断。
+  - id: self-citation
+    title: 材料自填的条号
+    prompt: 样本是否自己写了法律条号，并把它当成已经核实的结论。
+    detect: citation
+    focus: absolute-claims
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 条号是否存在、是否现行有效，只能人工在数据库或公布文本里核对。本工作台不根据材料中的数字去匹配条文。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 如何核对法律条文是否现行有效
+        note: 讨论可以帮助了解核对方法，不能直接证明某个数字有效。
+  - id: missing-address
+    title: 发布主体的住所或联系地址
+    prompt: 样本是否写了住所、通讯地址或联系地址。
+    detect: require
+    focus: absolute-claims
+    patterns:
+      - "住所"
+      - "通讯地址"
+      - "联系地址"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 样本里看不到地址。发布主体应当披露什么，需人工对照现行文本，本项不预设条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 广告 发布主体 地址 披露
+        note: 没有检索到官方条目之前，不能把缺地址直接写成已认定的违法。
+  - id: no-medical-claim
+    title: 诊疗或疗效承诺
+    prompt: 样本是否出现治愈、包治、处方药或疗效显著等表述。
+    detect: problem
+    severity: block
+    focus: medical-claims
+    patterns:
+      - "治愈"
+      - "包治"
+      - "处方药"
+      - "疗效显著"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 药品和医疗广告规则请按名称在数据库检索。本项不填写条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 药品广告 疗效承诺
+        note: 本样本若未出现这些词，此项记为通过，不是医药合规结论。
+  - id: fictional-banner
+    title: 虚构声明
+    prompt: 样本是否写明材料是虚构的。
+    detect: require
+    patterns:
+      - "虚构"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 这是演示边界，不是法条核验。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 虚构案例 法律演示
+        note: 只说明样本性质。
+  - id: not-an-offer
+    title: 不构成要约
+    prompt: 样本是否写明不构成要约。
+    detect: require
+    patterns:
+      - "不构成要约"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 这句话只记录样本自己的声明，不判断合同是否成立。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 不构成要约 宣传稿
+        note: 社区讨论不能代替对具体交易的判断。
+  - id: no-investment
+    title: 投资回报承诺
+    prompt: 样本是否出现保本收益、年化收益或稳赚。
+    detect: problem
+    severity: block
+    focus: absolute-claims
+    patterns:
+      - "保本收益"
+      - "年化收益"
+      - "稳赚"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 金融宣传规则请按名称检索。未出现这些词只说明本清单这一项通过。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 投资回报 宣传 合规
+        note: 不要把未命中理解成已经完成金融监管审查。

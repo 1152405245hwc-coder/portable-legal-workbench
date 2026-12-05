@@ -1,0 +1,16 @@
+$schema: "https://raw.githubusercontent.com/open-legal-products/mike-workflows/main/workflow-schema/pack.schema.yaml"
+id: "public-materials"
+title: "对外材料合规审查"
+description: "用虚构发布稿标出绝对化用语、代言、个人信息对外提供和自填条号。只生成供人工复核的例外，不构成法律意见。"
+publisher:
+  name: "1152405245hwc-coder"
+  url: "https://github.com/1152405245hwc-coder"
+license: "MIT"
+version: "0.1.0"
+practice: "对外宣传"
+jurisdiction: "CN"
+workflows:
+  - "public-disclosure-review"
+required_connectors:
+  - "zhihu-search"
+  - "zhihu-zhida"

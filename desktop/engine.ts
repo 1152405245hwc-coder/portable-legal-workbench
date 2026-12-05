@@ -1,0 +1,55 @@
+import { buildDynamicAutoPreviewPack } from "../src/lib/grill";
+import { renderDocMemo, renderMemo } from "../src/lib/memo";
+import { loadAllPacks, loadPack } from "../src/lib/packs";
+import { reviewLoadedPack } from "../src/lib/review";
+import type {
+  ConnectorId,
+  PackSummary,
+  ReviewResult,
+  RiskFocus,
+  ZhihuRuntimeConfig,
+} from "../src/lib/types";
+import { createConnector } from "../src/lib/zhihu";
+
+export interface OpenPackInput {
+  packId?: string;
+  connectors?: ConnectorId[];
+  focus?: RiskFocus;
+  jurisdiction?: "CN" | "other";
+  reader?: "counsel" | "business";
+  customSample?: { title?: string; body: string } | null;
+  zhihuConfig?: ZhihuRuntimeConfig | null;
+  includeAutoPreview?: boolean;
+}
+
+export async function openPack(
+  root: string,
+  input: OpenPackInput = {},
+): Promise<{ packs: PackSummary[]; review: ReviewResult }> {
+  const all = loadAllPacks(root);
+  const autoPreview = buildDynamicAutoPreviewPack();
+  const hasAuto = input.includeAutoPreview || input.packId === autoPreview.id;
+  const packList = hasAuto ? [...all, autoPreview] : all;
+  const packs = packList.map((pack) => pack.summary);
+  const packId = input.packId || "public-materials";
+  const pack =
+    packId === autoPreview.id ? autoPreview : loadPack(packId, root);
+
+  const review = await reviewLoadedPack(pack, {
+    connector: createConnector(input.zhihuConfig ?? undefined),
+    connectors: input.connectors,
+    riskFocus: input.focus,
+    jurisdiction: input.jurisdiction,
+    customSample: input.customSample,
+  });
+
+  return { packs, review };
+}
+
+export function memoFor(
+  review: ReviewResult,
+  reader: "counsel" | "business" = "counsel",
+  format: "md" | "doc" = "md",
+): string {
+  return format === "doc" ? renderDocMemo(review, reader) : renderMemo(review, reader);
+}

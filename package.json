@@ -1,0 +1,70 @@
+{
+  "name": "portable-legal-workbench",
+  "version": "0.3.0",
+  "private": false,
+  "license": "MIT",
+  "author": "1152405245hwc-coder",
+  "description": "可平移法务台：配置化工作流包 + Grill Me 入驻 + 可追溯知乎依据的合规审查工作台（支持桌面应用与 Web 演示）",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "build:engine": "esbuild desktop/engine.ts --bundle --platform=node --format=cjs --outfile=desktop/dist/engine.cjs",
+    "build": "npm run build:web && npm run build:engine",
+    "desktop": "npm run build && electron .",
+    "pack:win": "npm run build && electron-builder --win portable",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "yaml": "^2.7.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^35.1.5",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
+  },
+  "build": {
+    "appId": "io.github.hwc.portable-legal-workbench",
+    "productName": "可平移法务台",
+    "artifactName": "PortableLegalWorkbench-${version}-win-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "package.json",
+      "desktop/main.cjs",
+      "desktop/preload.cjs",
+      "desktop/icon.png",
+      "desktop/dist/**/*",
+      "dist-web/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "packs",
+        "to": "workbench/packs"
+      },
+      {
+        "from": "samples",
+        "to": "workbench/samples"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "desktop/icon.png",
+      "signAndEditExecutable": false
+    }
+  }
+}

@@ -1,0 +1,16 @@
+$schema: "https://raw.githubusercontent.com/open-legal-products/mike-workflows/main/workflow-schema/pack.schema.yaml"
+id: "medicine-claims"
+title: "医药宣称清单预览"
+description: "医药、器械和健康宣称的检查项预览。只展示将来可以人工核对的问题，不运行审查引擎，不给出结论。"
+publisher:
+  name: "1152405245hwc-coder"
+  url: "https://github.com/1152405245hwc-coder"
+license: "MIT"
+version: "0.1.0"
+practice: "医药与健康宣传"
+jurisdiction: "CN"
+workflows:
+  - "medicine-claims-preview"
+required_connectors:
+  - "zhihu-search"
+  - "zhihu-zhida"

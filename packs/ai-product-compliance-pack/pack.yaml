@@ -1,0 +1,16 @@
+$schema: "https://raw.githubusercontent.com/open-legal-products/mike-workflows/main/workflow-schema/pack.schema.yaml"
+id: "ai-product-compliance"
+title: "AI 产品合规审查"
+description: "用虚构的岚镜助手产品说明，检查能力边界、个人信息、生成合成标识和自填条号。只生成供人工复核的例外，不构成法律意见。"
+publisher:
+  name: "1152405245hwc-coder"
+  url: "https://github.com/1152405245hwc-coder"
+license: "MIT"
+version: "0.1.0"
+practice: "AI 合规"
+jurisdiction: "CN"
+workflows:
+  - "ai-product-review"
+required_connectors:
+  - "zhihu-search"
+  - "zhihu-zhida"

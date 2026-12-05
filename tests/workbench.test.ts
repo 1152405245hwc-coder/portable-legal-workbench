@@ -1,0 +1,133 @@
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { redactArticleNumbers, hasArticleNumber } from "../src/lib/article";
+import {
+  answersFromSteps,
+  buildDynamicAutoPreviewPack,
+  buildWorkspace,
+  GRILL_QUESTIONS,
+} from "../src/lib/grill";
+import { renderDocMemo, renderMemo } from "../src/lib/memo";
+import { loadAllPacks, loadPack } from "../src/lib/packs";
+import { reviewLoadedPack } from "../src/lib/review";
+import { MANUAL_REVIEW } from "../src/lib/types";
+import { createConnector, readZhidaText, readZhihuItems } from "../src/lib/zhihu";
+
+const ROOT = path.resolve(__dirname, "..");
+
+describe("packs and review engine", () => {
+  it("loads all three canonical packs in display order", () => {
+    const packs = loadAllPacks(ROOT);
+    expect(packs.map((p) => p.id)).toEqual([
+      "public-materials",
+      "ai-product-compliance",
+      "medicine-claims",
+    ]);
+  });
+
+  it("reviews public-materials with unified card contract and honest fixture labels", async () => {
+    const pack = loadPack("public-materials", ROOT);
+    const result = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(result.mode).toBe("full");
+    expect(result.counts.block).toBeGreaterThan(0);
+    expect(result.counts.unverified).toBeGreaterThan(0);
+    expect(result.connector.mode).toBe("fixture");
+    for (const card of result.cards) {
+      expect(card).toHaveProperty("status");
+      expect(card).toHaveProperty("severity");
+      expect(card).toHaveProperty("evidence");
+      expect(card).toHaveProperty("source_anchor");
+      expect(card).toHaveProperty("artifacts");
+      if (card.status === "unverified") {
+        expect(card.evidence.reason).toContain(MANUAL_REVIEW);
+      }
+    }
+  });
+
+  it("supports custom pasted material review without mutating built-in sample", async () => {
+    const pack = loadPack("public-materials", ROOT);
+    const result = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+      customSample: {
+        title: "自定义测试",
+        body: "本产品虚构展示，不构成要约。绝对安全，欢迎来联系地址查看。",
+      },
+    });
+    expect(result.sample?.isCustom).toBe(true);
+    expect(result.counts.block).toBe(1);
+    const md = renderMemo(result, "counsel");
+    const doc = renderDocMemo(result, "counsel");
+    expect(md).toContain("自定义输入");
+    expect(doc).toContain("审查底稿");
+  });
+
+  it("keeps medicine-claims strictly in preview mode", async () => {
+    const pack = loadPack("medicine-claims", ROOT);
+    const result = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(result.mode).toBe("preview");
+    expect(result.previewBanner).toContain("预览包");
+    expect(result.cards.every((c) => c.status === "preview")).toBe(true);
+  });
+
+  it("redacts any article numbers in external responses", () => {
+    expect(hasArticleNumber("依据《广告法》第 9 条规定")).toBe(true);
+    expect(hasArticleNumber("依据《广告法》第九条第三项")).toBe(true);
+    const redacted = redactArticleNumbers("依据《广告法》第9条和第 28 条及第九条");
+    expect(redacted.redacted).toBe(true);
+    expect(hasArticleNumber(redacted.text)).toBe(false);
+  });
+});
+
+describe("grill me onboarding", () => {
+  it("has 7 unified questions and supports dynamic automotive preview", () => {
+    expect(GRILL_QUESTIONS).toHaveLength(7);
+    const answers = answersFromSteps(
+      {
+        role: "law-firm",
+        industry: "automotive",
+        task: "ai-label",
+        output: "memo",
+        sources: "both",
+        display: "all",
+        uncertainty: "manual",
+      },
+      "CN",
+    );
+    const ws = buildWorkspace(answers);
+    expect(ws.activePackId).toBe("auto-compliance-preview");
+    expect(ws.engine).toBe("preview");
+    expect(ws.displayPreference).toBe("all");
+    expect(buildDynamicAutoPreviewPack().checklist.items.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("zhihu payload parsing", () => {
+  it("parses search items and redacts article numbers", () => {
+    const items = readZhihuItems({
+      code: 0,
+      data: {
+        items: [
+          {
+            Title: "广告绝对化用语边界",
+            Url: "https://www.zhihu.com/question/1",
+            ContentText: "讨论提到第 9 条的适用争议",
+            AuthorName: "知友",
+          },
+        ],
+      },
+    });
+    expect(items).toHaveLength(1);
+    expect(hasArticleNumber(items[0].excerpt)).toBe(false);
+  });
+
+  it("parses zhida chat completion payload", () => {
+    const text = readZhidaText({
+      choices: [{ message: { content: "社区讨论只作背景对照，不替代官方公布文本。" } }],
+    });
+    expect(text).toContain("社区讨论");
+  });
+});

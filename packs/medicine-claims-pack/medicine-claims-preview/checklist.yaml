@@ -1,0 +1,109 @@
+items:
+  - id: cure-promise
+    title: 疾病治疗或治愈承诺
+    prompt: 将来的完整包应找出把产品写成可以治疗、治愈或替代就医的句子。本预览不扫描文本。
+    detect: problem
+    severity: block
+    focus: medical-claims
+    patterns:
+      - "治愈"
+      - "包治"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 药品和医疗广告规则请按名称检索。预览不填写条号，也不运行审查。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 药品广告 治愈承诺
+        note: 预览阶段不发起检索，查询词只是以后可用的线索。
+  - id: approval-number
+    title: 药品广告审查批准文号
+    prompt: 将来的完整包应检查材料有没有写出批准文号，以及文号是否要人工到主管部门渠道核对。本预览不判断文号真伪。
+    detect: require
+    focus: medical-claims
+    patterns:
+      - "广告审查批准文号"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 文号核验必须走主管部门的正式渠道。本预览不编造文号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 药品广告审查批准文号 怎么核对
+        note: 社区帖子不能代替文号查询。
+  - id: device-registration
+    title: 医疗器械注册或备案表述
+    prompt: 将来的完整包应标出注册、备案、适用范围和禁忌是否被宣传稿改写。本预览不比对注册证。
+    detect: problem
+    severity: caution
+    focus: medical-claims
+    patterns:
+      - "注册证"
+      - "备案号"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 器械注册信息以主管部门公开渠道为准。本预览不引用条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 医疗器械广告 注册证
+        note: 只作以后的检索线索。
+  - id: before-after
+    title: 患者个体故事和前后对比
+    prompt: 将来的完整包应标出个案疗效、前后照片和使用前后对比。本预览不分析图片。
+    detect: problem
+    severity: block
+    focus: medical-claims
+    patterns:
+      - "使用前后"
+      - "患者案例"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 个案不能自动换成普遍疗效。本预览不下结论。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 医疗广告 患者故事 前后对比
+        note: 预览不引用具体帖子。
+  - id: self-citation
+    title: 材料自填的条号
+    prompt: 将来的完整包只标记材料自己写下的条号，不确认它是否存在或现行有效。
+    detect: citation
+    focus: medical-claims
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 条号一律人工核对。预览包甚至不阅读样本。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 如何核对法规条文是否现行有效
+        note: 讨论不能代替数据库检索。
+  - id: science-or-ad
+    title: 科普表达和广告边界
+    prompt: 将来的完整包应区分科普和带有产品导向的推广，并标出没有写明广告属性的内容。本预览不代为分类。
+    detect: problem
+    severity: caution
+    focus: medical-claims
+    patterns:
+      - "立即购买"
+      - "限时优惠"
+    sources:
+      - sourceClass: official_law
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 科普与广告的边界需结合发布场景人工判断。本预览不填写条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/"
+        query: 健康科普 和 广告 的边界
+        note: 社区讨论只作线索。
