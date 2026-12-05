@@ -19,6 +19,7 @@ export interface ReviewRequestInput {
   jurisdiction?: "CN" | "other";
   reader?: "counsel" | "business";
   customSample?: { title?: string; body: string } | null;
+  customPack?: LoadedPack | null;
   zhihuConfig?: ZhihuRuntimeConfig | null;
   includeAutoPreview?: boolean;
 }
@@ -85,11 +86,16 @@ export function getBridge(): WorkbenchBridge {
     async review(input: ReviewRequestInput) {
       const all = loadBundledPacks();
       const autoPreview = buildDynamicAutoPreviewPack();
-      const hasAuto = input.includeAutoPreview || input.packId === autoPreview.id;
-      const packList = hasAuto ? [...all, autoPreview] : all;
+      const baseList = input.includeAutoPreview || input.packId === autoPreview.id ? [...all, autoPreview] : all;
+      const packList = input.customPack ? [...baseList, input.customPack] : baseList;
       const packs = packList.map((p) => p.summary);
       const packId = input.packId || "public-materials";
-      const pack = packId === autoPreview.id ? autoPreview : loadBundledPack(packId);
+      const pack =
+        input.customPack && packId === input.customPack.id
+          ? input.customPack
+          : packId === autoPreview.id
+            ? autoPreview
+            : loadBundledPack(packId);
       const review = await reviewLoadedPack(pack, {
         connector: createConnector(input.zhihuConfig ?? undefined),
         connectors: input.connectors,

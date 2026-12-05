@@ -13,6 +13,7 @@ import { buildHighlightedSegments, guidanceFor, validateAllGuidanceSafe } from "
 import { reviewLoadedPack } from "../src/lib/review";
 import { buildSeedBlueprint, renderSeedYaml } from "../src/lib/seed";
 import { MANUAL_REVIEW } from "../src/lib/types";
+import { composeCompanyPack } from "../src/lib/treeBuilder";
 import { createConnector, readZhidaText, readZhihuItems } from "../src/lib/zhihu";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -154,5 +155,55 @@ describe("fde seed blueprint", () => {
     expect(segments.some((s) => s.findingId === "absolute-claims" && s.status === "block")).toBe(true);
     expect(segments.some((s) => s.findingId === "self-citation" && s.status === "unverified")).toBe(true);
     expect(guidanceFor("absolute-claims", "block").suggestion.length).toBeGreaterThan(5);
+  });
+});
+
+describe("tree builder composable workflows", () => {
+  it("composes 3-pillar company workflow pack with custom redlines and reviews synthesized sample", async () => {
+    validateAllGuidanceSafe();
+    const pack = composeCompanyPack({
+      companyName: "明远私募合规部",
+      regBranch: "finance",
+      judicialBranches: ["external-comm", "contract-risk", "dispute-letter"],
+      crossBorder: "overseas",
+      customForbidden: ["绝对安全", "内部消息"],
+      customRequired: ["仅供合格投资者参考"],
+    });
+
+    expect(pack.id).toBe("custom-company-tree");
+    expect(pack.engine).toBe("full");
+    expect(pack.manifest.title).toContain("明远私募合规部");
+    const ruleIds = pack.checklist.items.map((item) => item.id);
+    expect(ruleIds.some((id) => id.startsWith("reg-"))).toBe(true);
+    expect(ruleIds.some((id) => id.startsWith("jud-"))).toBe(true);
+    expect(ruleIds.some((id) => id.startsWith("data-"))).toBe(true);
+    expect(ruleIds).toContain("custom-company-forbidden");
+    expect(ruleIds).toContain("custom-company-required");
+
+    for (const item of pack.checklist.items) {
+      expect(hasArticleNumber(item.prompt)).toBe(false);
+    }
+
+    const review = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(review.pack.id).toBe("custom-company-tree");
+    expect(review.counts.block).toBeGreaterThan(0);
+    expect(review.cards.every((c) => !hasArticleNumber(c.evidence.reason ?? ""))).toBe(true);
+  });
+
+  it("handles domestic branch and empty custom rules cleanly", () => {
+    const pack = composeCompanyPack({
+      companyName: "",
+      regBranch: "general",
+      judicialBranches: ["external-comm"],
+      crossBorder: "domestic",
+      customForbidden: [],
+      customRequired: [],
+    });
+    const ruleIds = pack.checklist.items.map((item) => item.id);
+    expect(ruleIds).not.toContain("custom-company-forbidden");
+    expect(ruleIds).not.toContain("custom-company-required");
+    expect(ruleIds).not.toContain("data-crossborder-notice");
   });
 });

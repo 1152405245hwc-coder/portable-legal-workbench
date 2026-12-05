@@ -18,9 +18,15 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { Toaster, toast } from "sonner";
 import heroSeedImg from "../assets/hero-seed.webp";
-import { answersFromSteps, buildWorkspace, type GrillAnswers } from "../lib/grill";
 import { buildHighlightedSegments, guidanceFor } from "../lib/guidance";
 import { buildSeedBlueprint, renderSeedYaml, type SeedBlueprint } from "../lib/seed";
+import {
+  composeCompanyPack,
+  type CrossBorderBranch,
+  type JudicialBranch,
+  type RegBranch,
+  type TreeSelection,
+} from "../lib/treeBuilder";
 import {
   DEMO_DISCLAIMER,
   MANUAL_REVIEW,
@@ -28,18 +34,19 @@ import {
   type LoadedPack,
   type PackSummary,
   type ReviewResult,
-  type RiskFocus,
   type WorkCard,
   type WorkStatus,
   type WorkspaceConfig,
   type ZhihuRuntimeConfig,
 } from "../lib/types";
 import { getBridge, type WorkbenchBridge } from "./bridge";
+import { LivingSeedTree } from "./LivingSeedTree";
 import { Badge, Button, EASE_OUT_EXPO, SlideOverSheet, cn, type BadgeTone } from "./primitives";
 
 type ViewKey = "landing" | "review" | "onboarding" | "blueprint";
 
-const STORAGE_KEY = "plw.workspace.v7";
+const STORAGE_KEY = "plw.workspace.v8";
+const CUSTOM_PACK_STORAGE_KEY = "plw.customPack.v8";
 const ZHIHU_STORAGE_KEY = "plw.zhihu.v1";
 
 const WORKBENCH_NAV: Array<{
@@ -48,7 +55,7 @@ const WORKBENCH_NAV: Array<{
   icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }> = [
   { key: "review", label: "审查工作台", icon: FileSearch },
-  { key: "onboarding", label: "30 秒公司接入", icon: Sprout },
+  { key: "onboarding", label: "长出专属工作流", icon: Sprout },
   { key: "blueprint", label: "规则包与连接器", icon: Layers },
 ];
 
@@ -86,6 +93,7 @@ export function App() {
   const [packs, setPacks] = useState<PackSummary[]>([]);
   const [review, setReview] = useState<ReviewResult | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
+  const [customPack, setCustomPack] = useState<LoadedPack | null>(() => readCustomPack());
   const [zhihuConfig, setZhihuConfig] = useState<ZhihuRuntimeConfig | null>(() => readZhihuConfig());
   const [hasEnvSecret, setHasEnvSecret] = useState(false);
   const [packId, setPackId] = useState("public-materials");
@@ -100,13 +108,18 @@ export function App() {
   const [soilName, setSoilName] = useState("默认演示工作台");
   const [customByPack, setCustomByPack] = useState<Record<string, { title: string; body: string }>>({});
 
+  const effectivePackDetails = useMemo(
+    () => (customPack ? [...allPackDetails, customPack] : allPackDetails),
+    [allPackDetails, customPack],
+  );
+
   useEffect(() => {
     const stored = readWorkspace();
     setWorkspace(stored);
     const initial = stored?.activePackId ?? "public-materials";
     setPackId(initial);
     void bridge.envStatus?.().then((res) => setHasEnvSecret(Boolean(res?.hasEnvSecret)));
-    void runReview(bridge, initial, stored, null, zhihuConfig);
+    void runReview(bridge, initial, stored, null, zhihuConfig, customPack);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge]);
 
@@ -116,6 +129,7 @@ export function App() {
     ws: WorkspaceConfig | null,
     customSample: { title?: string; body: string } | null,
     zConfig: ZhihuRuntimeConfig | null,
+    cPack: LoadedPack | null = customPack,
   ) {
     setLoading(true);
     setError(null);
@@ -127,6 +141,7 @@ export function App() {
         jurisdiction: "CN",
         reader: ws?.reader,
         customSample,
+        customPack: cPack,
         zhihuConfig: zConfig,
         includeAutoPreview: Boolean(ws?.customPreviewIndustry),
       });
@@ -145,24 +160,44 @@ export function App() {
     setFilter("open");
     setPackId(nextId);
     if (goReview) setView("review");
-    await runReview(bridge, nextId, workspace, customByPack[nextId] ?? null, zhihuConfig);
+    await runReview(bridge, nextId, workspace, customByPack[nextId] ?? null, zhihuConfig, customPack);
   }
 
-  async function applyWorkspace(config: WorkspaceConfig, companyLabel: string) {
-    setWorkspace(config);
-    if (companyLabel.trim()) setSoilName(companyLabel.trim());
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  async function applyTreePack(nextPack: LoadedPack, selection: TreeSelection) {
+    const companyLabel = selection.companyName.trim() || "我的公司";
+    const nextWs: WorkspaceConfig = {
+      version: "0.8.0",
+      activePackId: nextPack.id,
+      engine: "full",
+      enabledPackIds: ["public-materials", "ai-product-compliance", "medicine-claims", nextPack.id],
+      previewPackId: "medicine-claims",
+      jurisdiction: "CN",
+      jurisdictionNote: null,
+      audience: "public",
+      audienceNote: `${companyLabel} · 定制工作流`,
+      materialNote: null,
+      roleLabel: companyLabel,
+      taskLabel: nextPack.summary.practice,
+      outputLabel: "风险意见底稿",
+      displayPreference: "open",
+      riskFocus: "absolute-claims",
+      connectors: ["official-law", "zhihu-search", "zhihu-zhida"],
+      reader: "counsel",
+      uncertaintyPolicy: MANUAL_REVIEW,
+      acceptsInternalMaterials: false,
+      fictionalSamplesOnly: true,
+      generatedBy: "grill-me",
+    };
+    setCustomPack(nextPack);
+    setWorkspace(nextWs);
+    setSoilName(companyLabel);
+    window.localStorage.setItem(CUSTOM_PACK_STORAGE_KEY, JSON.stringify(nextPack));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextWs));
     setFilter("open");
-    setPackId(config.activePackId);
+    setPackId(nextPack.id);
     setView("review");
-    toast.success(`已切换至「${companyLabel || config.roleLabel}」专属配置`);
-    await runReview(
-      bridge,
-      config.activePackId,
-      config,
-      customByPack[config.activePackId] ?? null,
-      zhihuConfig,
-    );
+    toast.success(`「${nextPack.manifest.title}」已长成并开始试审`);
+    await runReview(bridge, nextPack.id, nextWs, customByPack[nextPack.id] ?? null, zhihuConfig, nextPack);
   }
 
   async function saveMemo(format: "md" | "doc") {
@@ -488,17 +523,16 @@ export function App() {
                       ) : null}
 
                       {view === "onboarding" ? (
-                        <ProgressiveOnboardingView
-                          initialSoil={soilName}
-                          connectorMode={review?.connector.mode ?? "fixture"}
-                          onApply={(cfg, label) => void applyWorkspace(cfg, label)}
+                        <TreeBuilderOnboardingView
+                          initialCompany={soilName === "默认演示工作台" ? "" : soilName}
+                          onBuild={(pack, sel) => void applyTreePack(pack, sel)}
                           onExportSeed={(bp) => void exportSeedYaml(bp)}
                         />
                       ) : null}
 
                       {view === "blueprint" ? (
                         <BlueprintAndConnectorsView
-                          packDetails={allPackDetails}
+                          packDetails={effectivePackDetails}
                           activePackId={packId}
                           blueprint={blueprint}
                           review={review}
@@ -655,12 +689,14 @@ function LandingPage({
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
+            transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
             className="lg:col-span-6 flex justify-center"
           >
-            <img
+            <motion.img
               src={heroSeedImg}
               alt="可平移法务台种子生长插画"
+              animate={{ y: [0, -5, 0] }}
+              transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
               className="w-full max-w-[460px] select-none mix-blend-multiply"
             />
           </motion.div>
@@ -1103,65 +1139,126 @@ function FindingRow({
   );
 }
 
-function ProgressiveOnboardingView({
-  initialSoil,
-  connectorMode,
-  onApply,
+const REG_OPTION_META: Array<{ value: RegBranch; title: string; sub: string }> = [
+  { value: "finance", title: "金融与资管强监管", sub: "排查保本收益、稳赚、无牌照暗示与合格投资者声明" },
+  { value: "medicine", title: "医药与健康宣称", sub: "排查根治疗效承诺、安全无副作用与禁忌提示缺失" },
+  { value: "ai-tech", title: "人工智能与平台科技", sub: "排查算法完全自主、隐私越界与生成内容标识" },
+  { value: "general", title: "一般商业经营", sub: "排查绝对化最词、商业诋毁与促销资质模糊" },
+];
+
+const JUDICIAL_OPTION_META: Array<{ value: JudicialBranch; title: string; sub: string }> = [
+  { value: "external-comm", title: "对外商务沟通", sub: "口头答应、全权代表签约与事后可被追责的兜底承诺" },
+  { value: "contract-risk", title: "合同与履约风控", sub: "单方无限责任、违约金失衡与事实违约风险点" },
+  { value: "dispute-letter", title: "争议与发函核对", sub: "函件定性过激、缺少证据前置核对与单方断定违法" },
+];
+
+const CROSS_BORDER_META: Array<{ value: CrossBorderBranch; title: string; sub: string }> = [
+  { value: "domestic", title: "仅中国境内业务", sub: "聚焦境内个人信息最小必要收集与对外披露告知" },
+  { value: "overseas", title: "涉外及海外出海业务", sub: "叠加数据跨境传输评估告知与海外客户隐私同步要求" },
+];
+
+function parseKeywordList(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[\n,，、;；]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+function TreeBuilderOnboardingView({
+  initialCompany,
+  onBuild,
   onExportSeed,
 }: {
-  initialSoil: string;
-  connectorMode: "live" | "fixture";
-  onApply: (config: WorkspaceConfig, companyLabel: string) => void;
+  initialCompany: string;
+  onBuild: (pack: LoadedPack, selection: TreeSelection) => void;
   onExportSeed: (bp: SeedBlueprint) => void;
 }) {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [companyLabel, setCompanyLabel] = useState(
-    initialSoil === "默认演示工作台" ? "" : initialSoil,
-  );
-  const [role, setRole] = useState<GrillAnswers["role"]>("inhouse-legal");
-  const [industry, setIndustry] = useState<GrillAnswers["industry"]>("public");
-  const [task, setTask] = useState<RiskFocus>("absolute-claims");
-  const [output, setOutput] = useState<GrillAnswers["output"]>("memo");
-  const [sources, setSources] = useState<GrillAnswers["sources"]>("both");
-  const [display, setDisplay] = useState<GrillAnswers["display"]>("open");
+  const [companyName, setCompanyName] = useState(initialCompany);
+  const [regBranch, setRegBranch] = useState<RegBranch>("finance");
+  const [judicialBranches, setJudicialBranches] = useState<JudicialBranch[]>([
+    "external-comm",
+    "contract-risk",
+  ]);
+  const [crossBorder, setCrossBorder] = useState<CrossBorderBranch>("domestic");
+  const [forbiddenText, setForbiddenText] = useState("");
+  const [requiredText, setRequiredText] = useState("");
 
-  const previewWorkspace = useMemo(
-    () =>
-      buildWorkspace(
-        answersFromSteps(
-          {
-            role,
-            industry,
-            task,
-            output,
-            sources,
-            display,
-            uncertainty: "manual",
-          },
-          "CN",
-        ),
-      ),
-    [role, industry, task, output, sources, display],
+  const selection: TreeSelection = useMemo(
+    () => ({
+      companyName,
+      regBranch,
+      judicialBranches,
+      crossBorder,
+      customForbidden: parseKeywordList(forbiddenText),
+      customRequired: parseKeywordList(requiredText),
+    }),
+    [companyName, regBranch, judicialBranches, crossBorder, forbiddenText, requiredText],
   );
+
+  const composedPack = useMemo(() => composeCompanyPack(selection), [selection]);
 
   const previewBlueprint = useMemo(
     () =>
       buildSeedBlueprint(
-        previewWorkspace,
-        previewWorkspace.activePackId,
-        connectorMode,
-        companyLabel.trim() || "我的法务团队",
+        {
+          version: "0.8.0",
+          activePackId: composedPack.id,
+          engine: "full",
+          enabledPackIds: [
+            "public-materials",
+            "ai-product-compliance",
+            "medicine-claims",
+            composedPack.id,
+          ],
+          previewPackId: "medicine-claims",
+          jurisdiction: "CN",
+          jurisdictionNote: null,
+          audience: "public",
+          audienceNote: `${companyName.trim() || "我的公司"} · 定制工作流`,
+          materialNote: null,
+          roleLabel: companyName.trim() || "我的公司",
+          taskLabel: composedPack.summary.practice,
+          outputLabel: "风险意见底稿",
+          displayPreference: "open",
+          riskFocus: "absolute-claims",
+          connectors: ["official-law", "zhihu-search", "zhihu-zhida"],
+          reader: "counsel",
+          uncertaintyPolicy: MANUAL_REVIEW,
+          acceptsInternalMaterials: false,
+          fictionalSamplesOnly: true,
+          generatedBy: "grill-me",
+        },
+        composedPack.id,
+        "fixture",
+        companyName.trim() || "我的公司",
       ),
-    [previewWorkspace, connectorMode, companyLabel],
+    [composedPack, companyName],
   );
 
+  function toggleJudicial(branch: JudicialBranch) {
+    setJudicialBranches((prev) => {
+      if (prev.includes(branch)) {
+        if (prev.length === 1) {
+          toast.info("司法与沟通防线至少保留一项");
+          return prev;
+        }
+        return prev.filter((item) => item !== branch);
+      }
+      return [...prev, branch];
+    });
+  }
+
   return (
-    <div className="mx-auto max-w-[680px] py-4 sm:py-8">
-      {/* Calm Step Indicator */}
-      <div className="mb-8 flex items-center justify-between text-xs text-[#8C8275]">
-        <span>{step <= 3 ? `第 ${step} 步 · 共 3 步` : "专属工作台已就绪"}</span>
+    <div className="mx-auto max-w-[1040px] py-4 sm:py-6">
+      <div className="mb-6 flex items-center justify-between text-xs text-[#8C8275]">
+        <span>第 {step} 步 · 共 4 步 · 因地制宜长出工作流</span>
         <div className="flex gap-1.5">
-          {[1, 2, 3].map((n) => (
+          {[1, 2, 3, 4].map((n) => (
             <span
               key={n}
               className={cn(
@@ -1173,312 +1270,261 @@ function ProgressiveOnboardingView({
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        {step === 1 ? (
-          <motion.div
-            key="ob-1"
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -8 }}
-            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-          >
-            <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
-              你们平时主要审查哪类材料？
-            </h1>
-            <p className="mt-2 text-[14px] text-[#6E655A]">
-              先选一个最贴近的业务场景，工作台会自动配好对应规则。
-            </p>
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.08fr_0.92fr]">
+        <div>
+          <AnimatePresence mode="wait">
+            {step === 1 ? (
+              <motion.div
+                key="tree-step-1"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              >
+                <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
+                  先定监管土壤：公司面对哪类行业监管？
+                </h1>
+                <p className="mt-2 text-[14px] text-[#6E655A]">
+                  不同行业的行政监管口径完全不同；选定后，工作台会自动种下左主枝。
+                </p>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {[
-                { value: "public", title: "对外宣传与发布稿", sub: "检查夸大宣传、推荐语与隐私承诺" },
-                { value: "ai-product", title: "人工智能产品说明", sub: "检查能力边界、授权与生成标识" },
-                { value: "medicine", title: "医药与健康宣称", sub: "生成医疗广告与宣称预览清单" },
-                { value: "automotive", title: "智能汽车宣传", sub: "生成智驾边界与数据安全预览清单" },
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setIndustry(opt.value as GrillAnswers["industry"])}
-                  className={cn(
-                    "rounded-xl border p-4 text-left transition-all cursor-pointer",
-                    industry === opt.value
-                      ? "border-[#8D2F2A] bg-[#FDF8F6]"
-                      : "border-[#E5DDD0] bg-[#FFFDF9] hover:border-[#CFC4B2]",
-                  )}
-                >
-                  <div className="font-serif text-[15px] font-semibold text-[#1C1915]">{opt.title}</div>
-                  <div className="mt-1 text-xs text-[#766D62]">{opt.sub}</div>
-                </button>
-              ))}
-            </div>
+                <div className="mt-6">
+                  <label className="block text-xs font-medium text-[#766D62]" htmlFor="tree-co">
+                    公司或法务团队名称（选填）
+                  </label>
+                  <input
+                    id="tree-co"
+                    className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2.5 text-[14px] text-[#1C1915]"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="例如：明远私募合规部"
+                  />
+                </div>
 
-            <div className="mt-6">
-              <label className="block text-xs text-[#766D62]" htmlFor="ob-co">
-                公司或团队名称（选填）
-              </label>
-              <input
-                id="ob-co"
-                className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2.5 text-[14px] text-[#1C1915]"
-                value={companyLabel}
-                onChange={(e) => setCompanyLabel(e.target.value)}
-                placeholder="例如：星河科技法务部"
-              />
-            </div>
+                <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {REG_OPTION_META.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setRegBranch(opt.value)}
+                      className={cn(
+                        "rounded-xl border p-4 text-left transition-all cursor-pointer",
+                        regBranch === opt.value
+                          ? "border-[#8D2F2A] bg-[#FDF8F6]"
+                          : "border-[#E5DDD0] bg-[#FFFDF9] hover:border-[#CFC4B2]",
+                      )}
+                    >
+                      <div className="font-serif text-[15px] font-semibold text-[#1C1915]">
+                        {opt.title}
+                      </div>
+                      <div className="mt-1 text-xs leading-relaxed text-[#766D62]">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
 
-            <div className="mt-8 flex justify-end">
-              <Button variant="primary" size="md" onClick={() => setStep(2)}>
-                下一步
-                <ArrowRight size={15} strokeWidth={1.7} />
-              </Button>
-            </div>
-          </motion.div>
-        ) : null}
+                <div className="mt-8 flex justify-end">
+                  <Button variant="primary" size="md" onClick={() => setStep(2)}>
+                    下一步：司法与沟通
+                    <ArrowRight size={15} strokeWidth={1.7} />
+                  </Button>
+                </div>
+              </motion.div>
+            ) : null}
 
-        {step === 2 ? (
-          <motion.div
-            key="ob-2"
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -8 }}
-            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-          >
-            <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
-              团队最怕漏掉什么？依据从哪来？
-            </h1>
-            <p className="mt-2 text-[14px] text-[#6E655A]">
-              这会决定工作台默认把哪类风险排在最上面。
-            </p>
+            {step === 2 ? (
+              <motion.div
+                key="tree-step-2"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              >
+                <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
+                  再定司法防线：法务常审查哪些对外表达？
+                </h1>
+                <p className="mt-2 text-[14px] text-[#6E655A]">
+                  可多选你们实际会承担诉讼与违约责任的场景，中央主枝会按勾选长出分叉。
+                </p>
 
-            <div className="mt-6">
-              <div className="text-xs font-medium text-[#766D62]">最关注的一类风险</div>
-              <div className="mt-2.5 flex flex-wrap gap-2.5">
-                {[
-                  { value: "absolute-claims", label: "绝对化宣传用语" },
-                  { value: "personal-info", label: "隐私与数据越界" },
-                  { value: "ai-label", label: "人工智能能力与标识" },
-                  { value: "medical-claims", label: "医疗与特殊行业红线" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setTask(opt.value as RiskFocus)}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-2 text-[13.5px] transition-colors cursor-pointer",
-                      task === opt.value
-                        ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
-                        : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2]",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <div className="mt-6 space-y-3">
+                  {JUDICIAL_OPTION_META.map((opt) => {
+                    const active = judicialBranches.includes(opt.value);
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => toggleJudicial(opt.value)}
+                        className={cn(
+                          "w-full rounded-xl border p-4 text-left transition-all cursor-pointer",
+                          active
+                            ? "border-[#8D2F2A] bg-[#FDF8F6]"
+                            : "border-[#E5DDD0] bg-[#FFFDF9] hover:border-[#CFC4B2]",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-serif text-[15px] font-semibold text-[#1C1915]">
+                            {opt.title}
+                          </span>
+                          <Badge tone={active ? "seal" : "neutral"}>
+                            {active ? "已选" : "点击勾选"}
+                          </Badge>
+                        </div>
+                        <div className="mt-1 text-xs leading-relaxed text-[#766D62]">{opt.sub}</div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-            <div className="mt-6">
-              <div className="text-xs font-medium text-[#766D62]">核对依据来源</div>
-              <div className="mt-2.5 flex flex-wrap gap-2.5">
-                {[
-                  { value: "both", label: "官方法源 + 知乎实务讨论（推荐）" },
-                  { value: "official", label: "只看官方法源入口" },
-                  { value: "zhihu", label: "只看知乎讨论与直答" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setSources(opt.value as GrillAnswers["sources"])}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-2 text-[13.5px] transition-colors cursor-pointer",
-                      sources === opt.value
-                        ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
-                        : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2]",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <div className="mt-8 flex items-center justify-between">
+                  <Button variant="ghost" size="md" onClick={() => setStep(1)}>
+                    <ArrowLeft size={15} strokeWidth={1.6} />
+                    上一步
+                  </Button>
+                  <Button variant="primary" size="md" onClick={() => setStep(3)}>
+                    下一步：涉外与数据
+                    <ArrowRight size={15} strokeWidth={1.7} />
+                  </Button>
+                </div>
+              </motion.div>
+            ) : null}
 
-            <div className="mt-8 flex items-center justify-between">
-              <Button variant="ghost" size="md" onClick={() => setStep(1)}>
-                <ArrowLeft size={15} strokeWidth={1.6} />
-                上一步
-              </Button>
-              <Button variant="primary" size="md" onClick={() => setStep(3)}>
-                下一步
-                <ArrowRight size={15} strokeWidth={1.7} />
-              </Button>
-            </div>
-          </motion.div>
-        ) : null}
+            {step === 3 ? (
+              <motion.div
+                key="tree-step-3"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              >
+                <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
+                  再看业务边界：数据与客户是否涉外？
+                </h1>
+                <p className="mt-2 text-[14px] text-[#6E655A]">
+                  决定右主枝仅覆盖境内个人信息保护，还是同步叠加海外及跨境传输审查。
+                </p>
 
-        {step === 3 ? (
-          <motion.div
-            key="ob-3"
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -8 }}
-            transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-          >
-            <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
-              谁来用这份审查底稿？
-            </h1>
-            <p className="mt-2 text-[14px] text-[#6E655A]">
-              系统已锁定「{MANUAL_REVIEW}」，绝不编造条号。
-            </p>
+                <div className="mt-6 space-y-3">
+                  {CROSS_BORDER_META.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCrossBorder(opt.value)}
+                      className={cn(
+                        "w-full rounded-xl border p-4 text-left transition-all cursor-pointer",
+                        crossBorder === opt.value
+                          ? "border-[#8D2F2A] bg-[#FDF8F6]"
+                          : "border-[#E5DDD0] bg-[#FFFDF9] hover:border-[#CFC4B2]",
+                      )}
+                    >
+                      <div className="font-serif text-[15px] font-semibold text-[#1C1915]">
+                        {opt.title}
+                      </div>
+                      <div className="mt-1 text-xs leading-relaxed text-[#766D62]">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
 
-            <div className="mt-6">
-              <div className="text-xs font-medium text-[#766D62]">使用者角色</div>
-              <div className="mt-2.5 flex flex-wrap gap-2.5">
-                {[
-                  { value: "inhouse-legal", label: "企业法务" },
-                  { value: "law-firm", label: "律所律师" },
-                  { value: "compliance", label: "合规团队" },
-                  { value: "business", label: "业务与产品自查" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setRole(opt.value as GrillAnswers["role"])}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-2 text-[13.5px] transition-colors cursor-pointer",
-                      role === opt.value
-                        ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
-                        : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2]",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+                <div className="mt-8 flex items-center justify-between">
+                  <Button variant="ghost" size="md" onClick={() => setStep(2)}>
+                    <ArrowLeft size={15} strokeWidth={1.6} />
+                    上一步
+                  </Button>
+                  <Button variant="primary" size="md" onClick={() => setStep(4)}>
+                    下一步：自定红线词
+                    <ArrowRight size={15} strokeWidth={1.7} />
+                  </Button>
+                </div>
+              </motion.div>
+            ) : null}
 
-            <div className="mt-6">
-              <div className="text-xs font-medium text-[#766D62]">结果展示习惯</div>
-              <div className="mt-2.5 flex flex-wrap gap-2.5">
-                {[
-                  { value: "open", label: "先看风险，折叠通过项（推荐）" },
-                  { value: "all", label: "全量展开所有检查项" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setDisplay(opt.value as GrillAnswers["display"])}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-2 text-[13.5px] transition-colors cursor-pointer",
-                      display === opt.value
-                        ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
-                        : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2]",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-                {[
-                  { value: "memo", label: "导出风险意见底稿" },
-                  { value: "summary", label: "导出业务易读版" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setOutput(opt.value as GrillAnswers["output"])}
-                    className={cn(
-                      "rounded-lg border px-3.5 py-2 text-[13.5px] transition-colors cursor-pointer",
-                      output === opt.value
-                        ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
-                        : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2]",
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {step === 4 ? (
+              <motion.div
+                key="tree-step-4"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              >
+                <h1 className="font-serif text-[26px] font-semibold text-[#1C1915]">
+                  最后一步：种下你们公司独有的红线词
+                </h1>
+                <p className="mt-2 text-[14px] text-[#6E655A]">
+                  不填也能直接生成；填完会立即编译进专属规则树，并自动造好一条试审文本。
+                </p>
 
-            <div className="mt-8 flex items-center justify-between">
-              <Button variant="ghost" size="md" onClick={() => setStep(2)}>
-                <ArrowLeft size={15} strokeWidth={1.6} />
-                上一步
-              </Button>
-              <Button variant="primary" size="md" onClick={() => setStep(4)}>
-                生成专属工作台
-                <ArrowRight size={15} strokeWidth={1.7} />
-              </Button>
-            </div>
-          </motion.div>
-        ) : null}
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#766D62]" htmlFor="tree-forbid">
+                      公司禁用表达（用逗号或换行分隔，选填）
+                    </label>
+                    <input
+                      id="tree-forbid"
+                      className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2.5 text-[14px] text-[#1C1915]"
+                      value={forbiddenText}
+                      onChange={(e) => setForbiddenText(e.target.value)}
+                      placeholder="例如：绝对安全，官方认证，内部消息"
+                    />
+                  </div>
 
-        {step === 4 ? (
-          <motion.div
-            key="ob-4"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-            className="rounded-2xl border border-[#E5DDD0] bg-[#FFFDF9] p-6 sm:p-8"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h1 className="font-serif text-[22px] font-semibold text-[#1C1915]">
-                已为「{companyLabel.trim() || "你的团队"}」配好工作台
-              </h1>
-              <Badge tone={previewWorkspace.engine === "preview" ? "unverified" : "seal"}>
-                {previewWorkspace.engine === "preview" ? "预览清单" : "完整规则"}
-              </Badge>
-            </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#766D62]" htmlFor="tree-req">
+                      材料中必须出现的声明（用逗号或换行分隔，选填）
+                    </label>
+                    <input
+                      id="tree-req"
+                      className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2.5 text-[14px] text-[#1C1915]"
+                      value={requiredText}
+                      onChange={(e) => setRequiredText(e.target.value)}
+                      placeholder="例如：仅供合格投资者参考，不构成投资建议"
+                    />
+                  </div>
+                </div>
 
-            <dl className="mt-5 divide-y divide-[#E8E0D3] text-[13.5px]">
-              <div className="grid grid-cols-[100px_1fr] gap-3 py-3">
-                <dt className="text-[#766D62]">启用规则包</dt>
-                <dd className="font-medium text-[#1C1915]">
-                  {PACK_TITLE_ZH[previewBlueprint.activePackId] ?? previewBlueprint.activePackId}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[100px_1fr] gap-3 py-3">
-                <dt className="text-[#766D62]">视角与产出</dt>
-                <dd className="font-medium text-[#1C1915]">
-                  {previewWorkspace.roleLabel} · {previewWorkspace.outputLabel}
-                </dd>
-              </div>
-              <div className="grid grid-cols-[100px_1fr] gap-3 py-3">
-                <dt className="text-[#766D62]">置顶关注</dt>
-                <dd className="font-medium text-[#1C1915]">{previewWorkspace.taskLabel}</dd>
-              </div>
-              <div className="grid grid-cols-[100px_1fr] gap-3 py-3">
-                <dt className="text-[#766D62]">依据来源</dt>
-                <dd className="font-medium text-[#1C1915]">
-                  {sources === "both"
-                    ? "官方法源 + 知乎讨论与直答"
-                    : sources === "official"
-                      ? "仅官方法源入口"
-                      : "仅知乎讨论与直答"}
-                </dd>
-              </div>
-            </dl>
+                <div className="mt-5 rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif text-[15px] font-semibold text-[#1C1915]">
+                      {composedPack.manifest.title}
+                    </span>
+                    <Badge tone="seal">共 {composedPack.checklist.items.length} 条规则</Badge>
+                  </div>
+                  <p className="mt-1.5 text-xs text-[#6E655A]">
+                    系统已锁定「{MANUAL_REVIEW}」，所有规则均保留人工复核入口，绝不编造条号。
+                  </p>
+                </div>
 
-            <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-              <Button variant="ghost" size="md" onClick={() => setStep(1)}>
-                重新选择
-              </Button>
-              <div className="flex flex-wrap gap-3">
-                <Button variant="secondary" size="md" onClick={() => onExportSeed(previewBlueprint)}>
-                  <Download size={15} strokeWidth={1.6} />
-                  导出配置文件
-                </Button>
-                <Button
-                  variant="primary"
-                  size="md"
-                  onClick={() => onApply(previewWorkspace, companyLabel)}
-                >
-                  <CheckCircle2 size={15} strokeWidth={1.7} />
-                  立即进入工作台
-                </Button>
-              </div>
-            </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+                <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+                  <Button variant="ghost" size="md" onClick={() => setStep(3)}>
+                    <ArrowLeft size={15} strokeWidth={1.6} />
+                    上一步
+                  </Button>
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="secondary" size="md" onClick={() => onExportSeed(previewBlueprint)}>
+                      <Download size={15} strokeWidth={1.6} />
+                      导出配置文件
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={() => onBuild(composedPack, selection)}
+                    >
+                      <CheckCircle2 size={15} strokeWidth={1.7} />
+                      生成并试审
+                    </Button>
+                  </div>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
+
+        <div className="lg:sticky lg:top-6">
+          <LivingSeedTree
+            step={step}
+            selection={selection}
+            ruleCount={composedPack.checklist.items.length}
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -1907,6 +1953,18 @@ function readWorkspace(): WorkspaceConfig | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as WorkspaceConfig;
     if (parsed?.generatedBy !== "grill-me") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function readCustomPack(): LoadedPack | null {
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_PACK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as LoadedPack;
+    if (!parsed?.id || !Array.isArray(parsed?.checklist?.items)) return null;
     return parsed;
   } catch {
     return null;

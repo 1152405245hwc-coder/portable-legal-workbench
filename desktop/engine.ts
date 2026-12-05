@@ -4,6 +4,7 @@ import { loadAllPacks, loadPack } from "../src/lib/packs";
 import { reviewLoadedPack } from "../src/lib/review";
 import type {
   ConnectorId,
+  LoadedPack,
   PackSummary,
   ReviewResult,
   RiskFocus,
@@ -18,6 +19,7 @@ export interface OpenPackInput {
   jurisdiction?: "CN" | "other";
   reader?: "counsel" | "business";
   customSample?: { title?: string; body: string } | null;
+  customPack?: LoadedPack | null;
   zhihuConfig?: ZhihuRuntimeConfig | null;
   includeAutoPreview?: boolean;
 }
@@ -28,12 +30,16 @@ export async function openPack(
 ): Promise<{ packs: PackSummary[]; review: ReviewResult }> {
   const all = loadAllPacks(root);
   const autoPreview = buildDynamicAutoPreviewPack();
-  const hasAuto = input.includeAutoPreview || input.packId === autoPreview.id;
-  const packList = hasAuto ? [...all, autoPreview] : all;
+  const baseList = input.includeAutoPreview || input.packId === autoPreview.id ? [...all, autoPreview] : all;
+  const packList = input.customPack ? [...baseList, input.customPack] : baseList;
   const packs = packList.map((pack) => pack.summary);
   const packId = input.packId || "public-materials";
   const pack =
-    packId === autoPreview.id ? autoPreview : loadPack(packId, root);
+    input.customPack && packId === input.customPack.id
+      ? input.customPack
+      : packId === autoPreview.id
+        ? autoPreview
+        : loadPack(packId, root);
 
   const review = await reviewLoadedPack(pack, {
     connector: createConnector(input.zhihuConfig ?? undefined),
