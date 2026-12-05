@@ -84,7 +84,7 @@ export function buildSeedBlueprint(
   ];
 
   return {
-    seedVersion: "0.4.0",
+    seedVersion: "0.6.0",
     soilName: workspace?.roleLabel ? `${soilName} · ${workspace.roleLabel}` : soilName,
     industry: workspace?.customPreviewIndustry ?? activePackId,
     activePackId,
@@ -96,31 +96,30 @@ export function buildSeedBlueprint(
 
 export function renderSeedYaml(blueprint: SeedBlueprint): string {
   return stringifyYaml({
-    apiVersion: "portable-legal-workbench/v1",
-    kind: "FdeSoilSeed",
-    metadata: {
-      seedVersion: blueprint.seedVersion,
-      soilName: blueprint.soilName,
-      generatedAt: new Date().toISOString(),
+    版本协议: "可平移法务台/v1",
+    配置类型: "企业土壤适配种子",
+    基本信息: {
+      种子版本: blueprint.seedVersion,
+      目标公司土壤: blueprint.soilName,
+      生成时间: new Date().toISOString(),
     },
-    spec: {
-      activePackId: blueprint.activePackId,
-      engineMode: blueprint.engineMode,
-      uncertaintyPolicy: MANUAL_REVIEW,
-      articleNumberRedaction: true,
-      workspace: blueprint.workspace ?? {
+    工作台配置: {
+      默认工作流包: blueprint.activePackId,
+      引擎模式: blueprint.engineMode === "preview" ? "仅预览清单" : "规则清单审查",
+      不确定项策略: MANUAL_REVIEW,
+      法条条号脱敏拦截: true,
+      团队偏好: blueprint.workspace ?? {
         roleLabel: "通用法务复核",
         outputLabel: "风险意见底稿",
         displayPreference: "open",
         connectors: ["official-law", "zhihu-search", "zhihu-zhida"],
       },
-      fdeSlots: blueprint.slots.map((s) => ({
-        id: s.id,
-        layer: s.layer,
-        state: s.currentState,
-        binding: s.currentBinding,
-        enterpriseAdapterTarget: s.enterpriseTarget,
-        contract: s.contractSummary,
+      企业对接五大接口: blueprint.slots.map((s) => ({
+        标识: s.id,
+        层级: s.layer,
+        状态: s.currentState,
+        当前绑定: s.currentBinding,
+        企业对接目标: s.enterpriseTarget,
       })),
     },
   });

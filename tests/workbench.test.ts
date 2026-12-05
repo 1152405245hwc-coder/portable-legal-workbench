@@ -140,8 +140,8 @@ describe("fde seed blueprint", () => {
     expect(bp.slots).toHaveLength(5);
     expect(bp.slots.find((s) => s.id === "knowledge-connector")?.currentState).toBe("live");
     const yaml = renderSeedYaml(bp);
-    expect(yaml).toContain("kind: FdeSoilSeed");
-    expect(yaml).toContain("articleNumberRedaction: true");
+    expect(yaml).toContain("企业土壤适配种子");
+    expect(yaml).toContain("法条条号脱敏拦截: true");
   });
 
   it("provides plain-language guidance without article numbers and highlights sample terms", async () => {

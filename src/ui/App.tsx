@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentType } from "react";
+import { autoUpdate, flip, offset, shift, useFloating } from "@floating-ui/react";
 import {
+  ArrowRight,
   ArrowUpRight,
+  BookOpen,
   CheckCircle2,
+  Compass,
   Download,
   FileSearch,
   FileText,
   Layers,
   PlugZap,
   RefreshCw,
+  Scale,
   ShieldCheck,
   Sparkles,
   Sprout,
   Upload,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Toaster, toast } from "sonner";
 import { answersFromSteps, buildWorkspace, type GrillAnswers } from "../lib/grill";
 import { buildHighlightedSegments, guidanceFor } from "../lib/guidance";
 import { buildSeedBlueprint, renderSeedYaml, type SeedBlueprint } from "../lib/seed";
@@ -23,7 +30,6 @@ import {
   STATUS_LABEL,
   type LoadedPack,
   type PackSummary,
-  type ReviewFinding,
   type ReviewResult,
   type RiskFocus,
   type WorkCard,
@@ -32,28 +38,47 @@ import {
   type ZhihuRuntimeConfig,
 } from "../lib/types";
 import { getBridge, type WorkbenchBridge } from "./bridge";
-import { Badge, Button, SlideOverSheet, type BadgeTone } from "./primitives";
+import { Badge, Button, EASE_OUT_EXPO, SlideOverSheet, cn, type BadgeTone } from "./primitives";
 
-type ViewKey = "review" | "onboarding" | "blueprint";
+type ViewKey = "landing" | "review" | "onboarding" | "blueprint";
 
-const STORAGE_KEY = "plw.workspace.v4";
+const STORAGE_KEY = "plw.workspace.v6";
 const ZHIHU_STORAGE_KEY = "plw.zhihu.v1";
 
-const NAV_ITEMS: Array<{
-  key: ViewKey;
+const WORKBENCH_NAV: Array<{
+  key: Exclude<ViewKey, "landing">;
   label: string;
-  icon: ComponentType<{ size?: number; strokeWidth?: number }>;
+  icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }> = [
   { key: "review", label: "审查工作台", icon: FileSearch },
   { key: "onboarding", label: "30 秒公司接入", icon: Sprout },
-  { key: "blueprint", label: "接入包与连接器", icon: Layers },
+  { key: "blueprint", label: "规则包与连接器", icon: Layers },
 ];
 
 const SCENARIO_HINTS: Record<string, string> = {
-  "public-materials": "演示场景：检查对外宣传稿里的「全网第一」「绝对安全」「自填条号」等常见坑，零法律基础也能看懂。",
-  "ai-product-compliance": "演示场景：检查 AI 产品说明里的「替代律师」「默认读剪贴板」「不做生成标识」等红线。",
-  "medicine-claims": "跨行业预览：展示切换医药行业时同一工作台如何只挂载预览清单，明确不越界跑引擎。",
-  "auto-compliance-preview": "跨行业预览：根据接入问诊动态生成的智能汽车宣传合规预览清单。",
+  "public-materials": "演示场景：检查对外宣传稿里的顶格用语、个人推荐与自填条号，无需法律背景即可看懂。",
+  "ai-product-compliance": "演示场景：检查人工智能产品说明里的能力边界、隐私授权与生成标识要求。",
+  "medicine-claims": "跨行业预览：切换医药健康场景时，同一工作台自动挂载预览清单，不越界运行审查。",
+  "auto-compliance-preview": "跨行业预览：根据公司接入问诊动态生成的智能汽车宣传合规预览清单。",
+};
+
+const PACK_TITLE_ZH: Record<string, string> = {
+  "public-materials": "对外材料合规审查",
+  "ai-product-compliance": "AI 产品合规审查",
+  "medicine-claims": "医药宣称清单预览",
+  "auto-compliance-preview": "智能汽车合规清单预览",
+};
+
+const SEVERITY_ZH: Record<WorkCard["severity"], string> = {
+  high: "高风险",
+  medium: "中风险",
+  none: "提示",
+};
+
+const DETECT_ZH: Record<string, string> = {
+  problem: "风险词排查",
+  require: "必备项核验",
+  citation: "自填条号核对",
 };
 
 function badgeToneFor(status: WorkStatus): BadgeTone {
@@ -67,7 +92,7 @@ export function App() {
   const bridge = useMemo(() => getBridge(), []);
   const allPackDetails = useMemo(() => bridge.inspectPacks(), [bridge]);
 
-  const [view, setView] = useState<ViewKey>("review");
+  const [view, setView] = useState<ViewKey>("landing");
   const [packs, setPacks] = useState<PackSummary[]>([]);
   const [review, setReview] = useState<ReviewResult | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
@@ -76,7 +101,6 @@ export function App() {
   const [packId, setPackId] = useState("public-materials");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [filter, setFilter] = useState<WorkStatus | "open">("open");
   const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(true);
@@ -84,18 +108,8 @@ export function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [connectorOpen, setConnectorOpen] = useState(false);
   const [detailCard, setDetailCard] = useState<WorkCard | null>(null);
-  const [soilName, setSoilName] = useState("通用演示土壤（可适配不同公司）");
+  const [soilName, setSoilName] = useState("通用演示企业（可适配不同团队）");
   const [customByPack, setCustomByPack] = useState<Record<string, { title: string; body: string }>>({});
-
-  function showToast(msg: string) {
-    setToastMsg(msg);
-  }
-
-  useEffect(() => {
-    if (!toastMsg) return;
-    const t = window.setTimeout(() => setToastMsg(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [toastMsg]);
 
   useEffect(() => {
     const stored = readWorkspace();
@@ -121,7 +135,7 @@ export function App() {
         packId: targetPackId,
         connectors: ws?.connectors,
         focus: ws?.riskFocus,
-        jurisdiction: ws?.jurisdiction,
+        jurisdiction: "CN",
         reader: ws?.reader,
         customSample,
         zhihuConfig: zConfig,
@@ -132,7 +146,7 @@ export function App() {
       const firstOpen = payload.review.cards.find((c) => c.status !== "pass")?.id ?? null;
       setSelectedFindingId(firstOpen);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "审查包读取失败");
+      setError(cause instanceof Error ? cause.message : "规则包读取失败");
     } finally {
       setLoading(false);
     }
@@ -152,7 +166,7 @@ export function App() {
     setFilter("open");
     setPackId(config.activePackId);
     setView("review");
-    showToast(`已为你生成「${companyLabel || config.roleLabel}」专属工作台`);
+    toast.success(`已为「${companyLabel || config.roleLabel}」生成专属工作台`);
     await runReview(
       bridge,
       config.activePackId,
@@ -169,13 +183,13 @@ export function App() {
       review,
       reader: workspace?.reader ?? "counsel",
       format,
-      filename: `审查底稿-${review.pack.id}.${ext}`,
+      filename: `审查底稿-${review.pack.title}.${ext}`,
     });
     if (result.saved) {
-      showToast(
+      toast.success(
         result.path
-          ? `已保存至 ${result.path}`
-          : `已导出审查底稿-${review.pack.id}.${ext}`,
+          ? `已保存底稿至 ${result.path}`
+          : `已导出审查底稿-${review.pack.title}.${ext}`,
       );
     }
   }
@@ -194,13 +208,13 @@ export function App() {
   async function exportSeedYaml(targetBlueprint: SeedBlueprint = blueprint) {
     const content = renderSeedYaml(targetBlueprint);
     const result = await bridge.saveText({
-      title: "导出公司接入种子包 (fde-seed.yaml)",
-      filename: "fde-seed.yaml",
+      title: "导出公司接入配置",
+      filename: "企业适配配置.yaml",
       content,
       mime: "text/yaml;charset=utf-8",
     });
     if (result.saved) {
-      showToast(result.path ? `已导出 ${result.path}` : "已导出公司接入包 fde-seed.yaml");
+      toast.success(result.path ? `已导出至 ${result.path}` : "已导出企业适配配置.yaml");
     }
   }
 
@@ -209,7 +223,7 @@ export function App() {
     setCustomByPack(next);
     setEditorOpen(false);
     setView("review");
-    showToast("已对粘贴/上传文本运行当前工作流包审查");
+    toast.success("已对您输入的材料运行当前规则检查");
     await runReview(bridge, packId, workspace, { title, body }, zhihuConfig);
   }
 
@@ -218,7 +232,7 @@ export function App() {
     delete next[packId];
     setCustomByPack(next);
     setEditorOpen(false);
-    showToast("已恢复内置演示样本");
+    toast.success("已恢复内置虚构演示样本");
     await runReview(bridge, packId, workspace, null, zhihuConfig);
   }
 
@@ -230,7 +244,7 @@ export function App() {
       window.localStorage.removeItem(ZHIHU_STORAGE_KEY);
     }
     setConnectorOpen(false);
-    showToast(next?.accessSecret?.trim() ? "已启用实时知乎检索与直答" : "已切回演示夹具模式");
+    toast.success(next?.accessSecret?.trim() ? "已启用知乎实时检索与直答" : "已切回演示夹具模式");
     await runReview(bridge, packId, workspace, customByPack[packId] ?? null, next);
   }
 
@@ -240,177 +254,301 @@ export function App() {
     : 0;
 
   return (
-    <div className="plw-shell">
-      {/* T3-Inspired Minimal Light Rail */}
-      <aside className="plw-rail">
-        <div className="plw-rail-brand">
-          <div className="plw-brand-mark">
-            <ShieldCheck size={16} strokeWidth={1.8} />
-          </div>
-          <div className="plw-brand-name">可平移法务台</div>
-        </div>
-
-        <nav className="plw-rail-nav">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = view === item.key;
-            const badge =
-              item.key === "review" && review?.mode === "full" && exceptionCount > 0
-                ? exceptionCount
-                : null;
-            return (
+    <>
+      <AnimatePresence mode="wait">
+        {view === "landing" ? (
+          <motion.div
+            key="landing"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            className="min-h-screen bg-[#FAF7F2] text-[#1C1915]"
+          >
+            <LandingPage
+              shell={bridge.shell}
+              packs={packs}
+              connectorMode={review?.connector.mode ?? "fixture"}
+              onPickScenario={(id) => void choosePack(id, true)}
+              onStartOnboarding={() => setView("onboarding")}
+              onEnterWorkbench={() => setView("review")}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="workbench"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+            className="flex h-screen w-screen overflow-hidden bg-[#FAF7F2] text-[#1C1915]"
+          >
+            {/* Warm Parchment Rail */}
+            <aside className="hidden md:flex w-[228px] shrink-0 flex-col border-r border-[#E5DDD0] bg-[#F4EFE6]">
               <button
-                key={item.key}
                 type="button"
-                className={active ? "plw-nav-item active" : "plw-nav-item"}
-                onClick={() => setView(item.key)}
+                onClick={() => setView("landing")}
+                title="返回首页引导"
+                className="flex h-14 items-center gap-2.5 border-b border-[#E5DDD0] px-4 text-left hover:bg-[#ECE5D9] transition-colors cursor-pointer"
               >
-                <span className="plw-nav-label">
-                  <Icon size={16} strokeWidth={1.6} />
-                  <span>{item.label}</span>
-                </span>
-                {badge !== null ? (
-                  <span className={(review?.counts.block ?? 0) > 0 ? "plw-nav-pill danger" : "plw-nav-pill"}>
-                    {badge}
-                  </span>
-                ) : null}
+                <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#8D2F2A] font-serif text-xs font-bold text-[#FFFDF9]">
+                  审
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate font-serif text-[14px] font-semibold text-[#1C1915]">
+                    可平移法务台
+                  </div>
+                  <div className="text-[11px] text-[#766D62]">点击返回引导首页</div>
+                </div>
               </button>
-            );
-          })}
 
-          <div className="plw-nav-section-title">快速切换行业包</div>
-          {packs.map((pack) => (
-            <button
-              key={pack.id}
-              type="button"
-              className={pack.id === packId && view === "review" ? "plw-nav-item active" : "plw-nav-item"}
-              onClick={() => void choosePack(pack.id, true)}
-            >
-              <span className="plw-nav-label">
-                <FileText size={14} strokeWidth={1.6} />
-                <span>{pack.title}</span>
-              </span>
-              {pack.engine === "preview" ? <span className="plw-nav-pill">预览</span> : null}
-            </button>
-          ))}
-        </nav>
+              <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
+                {WORKBENCH_NAV.map((item) => {
+                  const Icon = item.icon;
+                  const active = view === item.key;
+                  const badge =
+                    item.key === "review" && review?.mode === "full" && exceptionCount > 0
+                      ? exceptionCount
+                      : null;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setView(item.key)}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13px] transition-colors cursor-pointer",
+                        active
+                          ? "bg-[#FFFDF9] font-semibold text-[#8D2F2A] shadow-2xs border border-[#E5DDD0]"
+                          : "font-medium text-[#4A433A] hover:bg-[#EAE3D7] hover:text-[#1C1915]",
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon size={16} strokeWidth={1.6} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {badge !== null ? (
+                        <span
+                          className={cn(
+                            "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular leading-none",
+                            (review?.counts.block ?? 0) > 0
+                              ? "bg-[#F9ECEA] text-[#9B2226]"
+                              : "bg-[#E5DDD0] text-[#4A433A]",
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
 
-        <div className="plw-rail-foot">
-          <div className="plw-rail-foot-row">
-            <span>知乎依据连接器</span>
-            <button
-              type="button"
-              onClick={() => setConnectorOpen(true)}
-              style={{
-                border: 0,
-                background: "none",
-                padding: 0,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                color: "#111827",
-                fontWeight: 500,
-                cursor: "pointer",
-              }}
-            >
-              <span className={review?.connector.mode === "live" ? "plw-status-dot live" : "plw-status-dot"} />
-              {review?.connector.mode === "live" ? "实时接入" : "演示夹具"}
-            </button>
-          </div>
-          <div className="plw-rail-sub">
-            {bridge.shell === "desktop" ? "本机桌面窗口" : "Web 在线体验"} · {soilName.slice(0, 12)}
-          </div>
-        </div>
-      </aside>
+                <div className="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-[#766D62]">
+                  行业工作流包
+                </div>
+                {packs.map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    onClick={() => void choosePack(pack.id, true)}
+                    className={cn(
+                      "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors cursor-pointer text-left",
+                      pack.id === packId && view === "review"
+                        ? "bg-[#EFE7DA] font-semibold text-[#1C1915]"
+                        : "text-[#4A433A] hover:bg-[#EAE3D7]",
+                    )}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <FileText size={13.5} strokeWidth={1.6} className="shrink-0" />
+                      <span className="truncate">{pack.title}</span>
+                    </span>
+                    {pack.engine === "preview" ? (
+                      <span className="rounded px-1.5 py-0.5 text-[10.5px] bg-[#E5DDD0] text-[#4A433A]">
+                        预览
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </nav>
 
-      {/* Main Column */}
-      <div className="plw-main-col">
-        <header className="plw-topbar">
-          <div className="plw-topbar-left">
-            <span className="plw-topbar-title">
-              {NAV_ITEMS.find((n) => n.key === view)?.label}
-            </span>
-            <span className="plw-topbar-sub">
-              {activePack ? `· ${activePack.title}` : ""}
-            </span>
-          </div>
-          <div className="plw-topbar-actions">
-            {view !== "onboarding" ? (
-              <Button size="sm" variant="primary" onClick={() => setView("onboarding")}>
-                <Sprout size={14} strokeWidth={1.7} />
-                为公司定制工作台
-              </Button>
-            ) : null}
-            <Button size="sm" variant="secondary" onClick={() => void saveMemo("doc")} disabled={!review || loading}>
-              <Download size={14} strokeWidth={1.6} />
-              导出 Word
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => void saveMemo("md")} disabled={!review || loading}>
-              保存 .md
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              title="刷新"
-              disabled={loading}
-              onClick={() => void runReview(bridge, packId, workspace, customByPack[packId] ?? null, zhihuConfig)}
-            >
-              <RefreshCw size={14} strokeWidth={1.6} />
-            </Button>
-          </div>
-        </header>
+              <div className="border-t border-[#E5DDD0] px-4 py-3 text-xs text-[#766D62]">
+                <div className="flex items-center justify-between">
+                  <span>知乎依据连接</span>
+                  <button
+                    type="button"
+                    onClick={() => setConnectorOpen(true)}
+                    className="inline-flex items-center gap-1.5 font-medium text-[#1C1915] hover:text-[#8D2F2A] cursor-pointer"
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        review?.connector.mode === "live" ? "bg-[#1E6B47]" : "bg-[#9CA3AF]",
+                      )}
+                    />
+                    {review?.connector.mode === "live" ? "实时检索" : "演示夹具"}
+                  </button>
+                </div>
+                <div className="mt-1 truncate text-[11px] text-[#766D62]">
+                  {bridge.shell === "desktop" ? "本机桌面窗口" : "网页在线体验"} · {soilName}
+                </div>
+              </div>
+            </aside>
 
-        <main className="plw-main">
-          <div className="plw-container">
-            {error ? <p className="plw-banner">{error}</p> : null}
+            {/* Main Content */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#FAF7F2]">
+              <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E5DDD0] bg-[#FFFDF9] px-4 sm:px-6">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setView("landing")}
+                    className="md:hidden grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#8D2F2A] font-serif text-xs font-bold text-[#FFFDF9]"
+                    aria-label="返回引导首页"
+                  >
+                    审
+                  </button>
+                  <span className="font-serif text-[15px] font-semibold text-[#1C1915] truncate">
+                    {WORKBENCH_NAV.find((n) => n.key === view)?.label}
+                  </span>
+                  {activePack && view === "review" ? (
+                    <span className="hidden sm:inline text-xs text-[#766D62] truncate">
+                      · {activePack.title}
+                    </span>
+                  ) : null}
+                </div>
 
-            {view === "review" ? (
-              <SplitReviewView
-                packs={packs}
-                packId={packId}
-                review={review}
-                loading={loading}
-                filter={filter}
-                setFilter={setFilter}
-                selectedFindingId={selectedFindingId}
-                setSelectedFindingId={setSelectedFindingId}
-                workspace={workspace}
-                hasCustomSample={Boolean(customByPack[packId])}
-                showGuide={showGuide}
-                onHideGuide={() => setShowGuide(false)}
-                onSelectPack={(id) => void choosePack(id, false)}
-                onOpenEditor={() => setEditorOpen(true)}
-                onResetCustom={() => void resetCustomSample()}
-                onInspectCard={setDetailCard}
-                onOpenOnboarding={() => setView("onboarding")}
-                onOpenUrl={(url) => void bridge.openExternal(url)}
-              />
-            ) : null}
+                <div className="flex items-center gap-2 shrink-0">
+                  {view !== "onboarding" ? (
+                    <Button size="sm" variant="primary" onClick={() => setView("onboarding")}>
+                      <Sprout size={14} strokeWidth={1.7} />
+                      <span className="hidden sm:inline">为公司定制</span>
+                      <span className="sm:hidden">接入</span>
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void saveMemo("doc")}
+                    disabled={!review || loading}
+                  >
+                    <Download size={14} strokeWidth={1.6} />
+                    导出文档
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="hidden sm:inline-flex"
+                    onClick={() => void saveMemo("md")}
+                    disabled={!review || loading}
+                  >
+                    保存文本底稿
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    title="重新检查"
+                    disabled={loading}
+                    onClick={() =>
+                      void runReview(bridge, packId, workspace, customByPack[packId] ?? null, zhihuConfig)
+                    }
+                  >
+                    <RefreshCw size={14} strokeWidth={1.6} className={loading ? "animate-spin" : ""} />
+                  </Button>
+                </div>
+              </header>
 
-            {view === "onboarding" ? (
-              <GuidedOnboardingView
-                initialSoil={soilName}
-                connectorMode={review?.connector.mode ?? "fixture"}
-                onApply={(cfg, label) => void applyWorkspace(cfg, label)}
-                onExportSeed={(bp) => void exportSeedYaml(bp)}
-              />
-            ) : null}
+              {/* Mobile quick nav */}
+              <div className="flex md:hidden items-center gap-1 border-b border-[#E5DDD0] bg-[#F4EFE6] px-3 py-2 overflow-x-auto">
+                <button
+                  type="button"
+                  onClick={() => setView("landing")}
+                  className="rounded-md px-2.5 py-1 text-xs text-[#4A433A] whitespace-nowrap"
+                >
+                  首页引导
+                </button>
+                {WORKBENCH_NAV.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setView(item.key)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-xs whitespace-nowrap",
+                      view === item.key
+                        ? "bg-[#FFFDF9] font-semibold text-[#8D2F2A]"
+                        : "text-[#4A433A]",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
 
-            {view === "blueprint" ? (
-              <BlueprintAndConnectorsView
-                packDetails={allPackDetails}
-                activePackId={packId}
-                blueprint={blueprint}
-                review={review}
-                hasEnvSecret={hasEnvSecret}
-                onActivatePack={(id) => void choosePack(id, true)}
-                onOpenConfig={() => setConnectorOpen(true)}
-                onExportSeed={() => void exportSeedYaml()}
-              />
-            ) : null}
-          </div>
-        </main>
-      </div>
+              <main className="flex-1 overflow-y-auto">
+                <div className="mx-auto max-w-[1180px] px-4 py-5 sm:px-7 sm:py-6">
+                  {error ? (
+                    <div className="mb-4 rounded-lg border border-[#F5C2C2] bg-[#FDF2F2] px-4 py-3 text-xs text-[#9B2226]">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={view}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+                    >
+                      {view === "review" ? (
+                        <SplitReviewView
+                          packs={packs}
+                          packId={packId}
+                          review={review}
+                          loading={loading}
+                          filter={filter}
+                          setFilter={setFilter}
+                          selectedFindingId={selectedFindingId}
+                          setSelectedFindingId={setSelectedFindingId}
+                          workspace={workspace}
+                          hasCustomSample={Boolean(customByPack[packId])}
+                          showGuide={showGuide}
+                          onHideGuide={() => setShowGuide(false)}
+                          onSelectPack={(id) => void choosePack(id, false)}
+                          onOpenEditor={() => setEditorOpen(true)}
+                          onResetCustom={() => void resetCustomSample()}
+                          onInspectCard={setDetailCard}
+                          onOpenOnboarding={() => setView("onboarding")}
+                          onOpenUrl={(url) => void bridge.openExternal(url)}
+                        />
+                      ) : null}
+
+                      {view === "onboarding" ? (
+                        <GuidedOnboardingView
+                          initialSoil={soilName}
+                          connectorMode={review?.connector.mode ?? "fixture"}
+                          onApply={(cfg, label) => void applyWorkspace(cfg, label)}
+                          onExportSeed={(bp) => void exportSeedYaml(bp)}
+                        />
+                      ) : null}
+
+                      {view === "blueprint" ? (
+                        <BlueprintAndConnectorsView
+                          packDetails={allPackDetails}
+                          activePackId={packId}
+                          blueprint={blueprint}
+                          review={review}
+                          hasEnvSecret={hasEnvSecret}
+                          onActivatePack={(id) => void choosePack(id, true)}
+                          onOpenConfig={() => setConnectorOpen(true)}
+                          onExportSeed={() => void exportSeedYaml()}
+                        />
+                      ) : null}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </main>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <MaterialEditorSheet
         open={editorOpen}
@@ -436,7 +574,221 @@ export function App() {
         onSave={(next) => void saveZhihuConfig(next)}
       />
 
-      {toastMsg ? <div className="plw-toast">{toastMsg}</div> : null}
+      <Toaster
+        position="bottom-right"
+        toastOptions={{
+          style: {
+            background: "#1C1915",
+            color: "#FFFDF9",
+            border: "1px solid #4A433A",
+          },
+        }}
+      />
+    </>
+  );
+}
+
+function LandingPage({
+  shell,
+  packs,
+  connectorMode,
+  onPickScenario,
+  onStartOnboarding,
+  onEnterWorkbench,
+}: {
+  shell: "desktop" | "web";
+  packs: PackSummary[];
+  connectorMode: "live" | "fixture";
+  onPickScenario: (id: string) => void;
+  onStartOnboarding: () => void;
+  onEnterWorkbench: () => void;
+}) {
+  const quickScenarios = [
+    {
+      id: "public-materials",
+      tag: "对外宣传",
+      title: "对外宣传与发布稿排雷",
+      desc: "用虚构「星河示意」发布稿，直观看出绝对化宣传、隐私承诺与自填条号如何被标出。",
+    },
+    {
+      id: "ai-product-compliance",
+      tag: "人工智能",
+      title: "人工智能产品说明自查",
+      desc: "用虚构「岚镜助手」产品说明，核对能力边界、权限读取与生成合成内容标识。",
+    },
+    {
+      id: "medicine-claims",
+      tag: "跨行业预览",
+      title: "医药健康宣称清单预览",
+      desc: "演示换到新行业时，同一工作台直接加载预览清单，并诚实标注不越界出结论。",
+    },
+  ];
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-[1060px] flex-col px-5 py-6 sm:px-8 sm:py-8">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between border-b border-[#E5DDD0] pb-4">
+        <div className="flex items-center gap-3">
+          <div className="grid h-8 w-8 place-items-center rounded-md bg-[#8D2F2A] font-serif text-sm font-bold text-[#FFFDF9]">
+            审
+          </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-serif text-[16px] font-semibold tracking-wide text-[#1C1915] whitespace-nowrap">
+              可平移法务台
+            </span>
+            <span className="hidden sm:inline-block rounded border border-[#E5DDD0] bg-[#FFFDF9] px-2 py-0.5 text-[11px] text-[#766D62] whitespace-nowrap">
+              {shell === "desktop" ? "本机桌面版" : "网页在线体验"}
+            </span>
+          </div>
+        </div>
+        <Button size="sm" variant="ghost" onClick={onEnterWorkbench}>
+          跳过引导，直接进工作台
+          <ArrowRight size={14} strokeWidth={1.6} />
+        </Button>
+      </header>
+
+      {/* Editorial Paper & Ink Hero */}
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+        className="mt-8 sm:mt-12 rounded-2xl border border-[#E5DDD0] bg-[#FFFDF9] px-6 py-8 sm:px-10 sm:py-11 shadow-[0_10px_30px_-20px_rgba(28,25,21,0.18)]"
+      >
+        <div className="inline-flex items-center gap-2 rounded-full border border-[#E8C9C5] bg-[#F9ECEA] px-3 py-1 text-xs font-medium text-[#8D2F2A]">
+          <BookOpen size={13} strokeWidth={1.7} />
+          面向中国本土业务 · 可对接任意公司的合规工作台种子
+        </div>
+
+        <h1 className="mt-5 font-serif text-[26px] sm:text-[34px] font-semibold leading-[1.3] tracking-[-0.015em] text-[#1C1915]">
+          换一家公司，法务工作台不用推倒重做
+        </h1>
+        <p className="mt-3 max-w-[700px] text-[15px] leading-[1.7] text-[#4A433A]">
+          这不是一个冷冰冰的法律问答机器人，而是一套「共用审查工作台 + 可插拔行业规则包 + 知乎实务依据连接器」。不管你是第一次点进来的评审，还是希望把本团队规范快速接进来的企业法务，都可以从下面两条路径直接开始。
+        </p>
+
+        {/* Two Distinct Path Cards */}
+        <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Path A: For Judges / Quick Try */}
+          <div className="lg:col-span-7 rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Compass size={16} strokeWidth={1.7} className="text-[#8D2F2A]" />
+                <h2 className="font-serif text-[16px] font-semibold text-[#1C1915]">
+                  一分钟体验：选一个行业场景直接试审
+                </h2>
+              </div>
+              <Badge tone="neutral">适合初次体验</Badge>
+            </div>
+            <p className="mt-1.5 text-xs text-[#766D62]">
+              不需要懂法条，点开任意场景即可看到原文标色定位、白话改法建议与可点回的知乎依据。
+            </p>
+
+            <div className="mt-4 divide-y divide-[#E5DDD0] rounded-lg border border-[#E5DDD0] bg-[#FFFDF9]">
+              {quickScenarios.map((item) => {
+                const exists = packs.some((p) => p.id === item.id) || item.id === "public-materials";
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!exists}
+                    onClick={() => onPickScenario(item.id)}
+                    className="group flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[#F9ECEA]/45 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-[#F4EFE6] px-1.5 py-0.5 text-[11px] font-medium text-[#4A433A]">
+                          {item.tag}
+                        </span>
+                        <span className="font-semibold text-[13.5px] text-[#1C1915] group-hover:text-[#8D2F2A]">
+                          {item.title}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[#766D62]">{item.desc}</p>
+                    </div>
+                    <ArrowRight
+                      size={15}
+                      strokeWidth={1.7}
+                      className="mt-1 shrink-0 text-[#766D62] transition-transform group-hover:translate-x-0.5 group-hover:text-[#8D2F2A]"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Path B: For Company Legal Teams */}
+          <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-[#E8C9C5] bg-[#FDF8F6] p-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sprout size={16} strokeWidth={1.7} className="text-[#8D2F2A]" />
+                  <h2 className="font-serif text-[16px] font-semibold text-[#1C1915]">
+                    企业对接：30 秒配出专属工作台
+                  </h2>
+                </div>
+                <Badge tone="seal">适合公司法务</Badge>
+              </div>
+              <p className="mt-2 text-[13px] leading-relaxed text-[#4A433A]">
+                每家公司的业务场景、审核口径与汇报对象都不同。只需三步点选日常习惯，系统立刻生成匹配你们公司土壤的工作台与适配配置：
+              </p>
+              <ol className="mt-4 space-y-2.5 text-[13px] text-[#4A433A] pl-0 list-none">
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#8D2F2A] text-[11px] font-semibold text-[#FFFDF9]">
+                    1
+                  </span>
+                  <span>选择团队角色（企业法务 / 律所 / 合规）与业务场景</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#8D2F2A] text-[11px] font-semibold text-[#FFFDF9]">
+                    2
+                  </span>
+                  <span>勾选最关注的风险类型与知乎实务依据偏好</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#8D2F2A] text-[11px] font-semibold text-[#FFFDF9]">
+                    3
+                  </span>
+                  <span>直接贴入公司文本试审，或导出标准对接配置文件</span>
+                </li>
+              </ol>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-[#E8C9C5]/70">
+              <Button variant="primary" size="md" className="w-full" onClick={onStartOnboarding}>
+                <Sprout size={15} strokeWidth={1.7} />
+                开始 30 秒公司接入
+              </Button>
+            </div>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* Bottom 3-Pillar Trust Strip */}
+      <footer className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs text-[#4A433A]">
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#E5DDD0] bg-[#FFFDF9] px-4 py-3">
+          <Scale size={15} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#8D2F2A]" />
+          <div>
+            <div className="font-semibold text-[#1C1915]">先标例外，绝不越俎代庖</div>
+            <div className="mt-0.5 text-[#766D62]">系统无法确认的条目一律灰标「{MANUAL_REVIEW}」，不替代专业拍板。</div>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#E5DDD0] bg-[#FFFDF9] px-4 py-3">
+          <PlugZap size={15} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#8D2F2A]" />
+          <div>
+            <div className="font-semibold text-[#1C1915]">
+              知乎实务讨论对照（当前：{connectorMode === "live" ? "实时接入" : "演示夹具"}）
+            </div>
+            <div className="mt-0.5 text-[#766D62]">每条提示附官方法源入口与知乎讨论链接，点击即可回到原文核验。</div>
+          </div>
+        </div>
+        <div className="flex items-start gap-2.5 rounded-lg border border-[#E5DDD0] bg-[#FFFDF9] px-4 py-3">
+          <ShieldCheck size={15} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[#8D2F2A]" />
+          <div>
+            <div className="font-semibold text-[#1C1915]">中国语境与条号安全隔离</div>
+            <div className="mt-0.5 text-[#766D62]">自动识别并隔离未核验的条号数字，全流程可导出文本与文档底稿。</div>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -481,6 +833,24 @@ function SplitReviewView({
   onOpenUrl: (url: string) => void;
 }) {
   const docRef = useRef<HTMLDivElement>(null);
+  const [popoverFindingId, setPopoverFindingId] = useState<string | null>(null);
+  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+
+  const { refs, floatingStyles } = useFloating({
+    open: Boolean(popoverFindingId && anchorEl),
+    placement: "top-start",
+    middleware: [offset(8), flip(), shift({ padding: 12 })],
+    whileElementsMounted: autoUpdate,
+  });
+
+  useEffect(() => {
+    refs.setReference(anchorEl);
+  }, [anchorEl, refs]);
+
+  useEffect(() => {
+    setPopoverFindingId(null);
+    setAnchorEl(null);
+  }, [packId, review?.sample?.body]);
 
   const cards = review?.cards ?? [];
   const findings = review?.findings ?? [];
@@ -494,8 +864,13 @@ function SplitReviewView({
     [review?.sample?.body, findings],
   );
 
+  const popoverCard = popoverFindingId
+    ? cards.find((c) => c.id === popoverFindingId) ?? null
+    : null;
+
   function focusFinding(id: string) {
     setSelectedFindingId(id);
+    setPopoverFindingId(null);
     window.setTimeout(() => {
       const el = docRef.current?.querySelector(`[data-finding-id="${id}"]`);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -505,30 +880,36 @@ function SplitReviewView({
   return (
     <>
       {showGuide ? (
-        <div className="plw-guide-strip">
-          <div className="plw-guide-steps">
-            <span className="plw-guide-step">
-              <span className="plw-step-num">1</span>
-              <span>选行业场景（或右侧贴入你们的文本）</span>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E8C9C5] bg-[#FDF8F6] px-4 py-2.5 text-xs text-[#4A433A]">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="grid h-4.5 w-4.5 place-items-center rounded-full bg-[#8D2F2A] text-[10px] font-semibold text-[#FFFDF9]">
+                1
+              </span>
+              选行业场景或右侧贴入文本
             </span>
-            <span className="plw-meta">→</span>
-            <span className="plw-guide-step">
-              <span className="plw-step-num">2</span>
-              <span>点左侧风险，右侧原文自动高亮并附知乎依据</span>
+            <span className="text-[#CFC4B2]">→</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="grid h-4.5 w-4.5 place-items-center rounded-full bg-[#8D2F2A] text-[10px] font-semibold text-[#FFFDF9]">
+                2
+              </span>
+              点左侧风险或右侧标色词句看通俗改法
             </span>
-            <span className="plw-meta">→</span>
-            <span className="plw-guide-step">
-              <span className="plw-step-num">3</span>
-              <span>点「30 秒公司接入」生成公司专属配置</span>
+            <span className="text-[#CFC4B2]">→</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="grid h-4.5 w-4.5 place-items-center rounded-full bg-[#8D2F2A] text-[10px] font-semibold text-[#FFFDF9]">
+                3
+              </span>
+              点「30 秒公司接入」生成专属工作台
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={onOpenOnboarding}>
-              去配公司土壤 →
+              去配公司接入 →
             </Button>
             <button
               type="button"
-              className="plw-icon-btn"
+              className="rounded p-1 text-[#766D62] hover:bg-[#EFE9DF] cursor-pointer"
               aria-label="收起引导"
               onClick={onHideGuide}
             >
@@ -538,14 +919,20 @@ function SplitReviewView({
         </div>
       ) : null}
 
-      <div className="plw-scenario-bar">
-        <div className="plw-pack-tabs">
+      {/* Scenario Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD0] pb-3.5">
+        <div className="flex flex-wrap gap-2">
           {packs.map((pack) => (
             <button
               key={pack.id}
               type="button"
-              className={pack.id === packId ? "plw-tab active" : "plw-tab"}
               onClick={() => onSelectPack(pack.id)}
+              className={cn(
+                "rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                pack.id === packId
+                  ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                  : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A] hover:border-[#CFC4B2] hover:text-[#1C1915]",
+              )}
             >
               {pack.title}
               {pack.engine === "preview" ? "（仅预览）" : ""}
@@ -553,10 +940,10 @@ function SplitReviewView({
           ))}
         </div>
         {review?.mode === "full" ? (
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={onOpenEditor}>
               <Upload size={13} strokeWidth={1.6} />
-              粘贴 / 上传待审文本
+              粘贴或上传待审文本
             </Button>
             {hasCustomSample ? (
               <Button size="sm" variant="ghost" onClick={onResetCustom}>
@@ -567,72 +954,101 @@ function SplitReviewView({
         ) : null}
       </div>
 
-      <p className="plw-meta" style={{ margin: "8px 0 0" }}>
+      <p className="mt-2.5 text-xs text-[#766D62]">
         {SCENARIO_HINTS[packId] ?? "已挂载自定义行业工作流包。"}
       </p>
 
-      {review?.previewBanner ? <p className="plw-banner">{review.previewBanner}</p> : null}
+      {review?.previewBanner ? (
+        <p className="mt-3 rounded-lg border border-[#F0D5A8] bg-[#FEF7EA] px-3.5 py-2.5 text-[13px] text-[#9A5B13]">
+          {review.previewBanner}
+        </p>
+      ) : null}
       {review?.connector.notes.length ? (
-        <p className="plw-banner">{review.connector.notes.join("；")}</p>
+        <p className="mt-3 rounded-lg border border-[#F0D5A8] bg-[#FEF7EA] px-3.5 py-2.5 text-[13px] text-[#9A5B13]">
+          {review.connector.notes.join("；")}
+        </p>
       ) : null}
 
       {loading ? (
-        <p className="plw-meta" style={{ padding: "28px 0" }}>
-          正在读取检查清单并检索知乎依据...
-        </p>
+        <p className="py-8 text-xs text-[#766D62]">正在读取规则清单并检索知乎实务依据...</p>
       ) : null}
 
       {review && !loading ? (
         <>
           {review.mode === "full" ? (
-            <div className="plw-kpi-strip" style={{ marginTop: 8 }}>
+            <div className="mt-3 grid grid-cols-2 sm:grid-cols-4 border-y border-[#E5DDD0] bg-[#FFFDF9] rounded-lg overflow-hidden">
               <button
                 type="button"
-                className={filter === "block" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "block" ? "open" : "block")}
+                className={cn(
+                  "flex flex-col gap-0.5 px-4 py-3 text-left transition-colors cursor-pointer",
+                  filter === "block" ? "bg-[#F9ECEA]" : "hover:bg-[#FAF7F2]",
+                )}
               >
-                <span className="plw-kpi-label">阻断（建议立即改）</span>
-                <span className="plw-kpi-value danger">{String(review.counts.block).padStart(2, "0")}</span>
+                <span className="text-xs text-[#766D62]">阻断（优先调整）</span>
+                <span className="text-[22px] font-semibold tabular text-[#9B2226]">
+                  {String(review.counts.block).padStart(2, "0")}
+                </span>
               </button>
               <button
                 type="button"
-                className={filter === "caution" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "caution" ? "open" : "caution")}
+                className={cn(
+                  "flex flex-col gap-0.5 border-l border-[#E5DDD0] px-4 py-3 text-left transition-colors cursor-pointer",
+                  filter === "caution" ? "bg-[#F9ECEA]" : "hover:bg-[#FAF7F2]",
+                )}
               >
-                <span className="plw-kpi-label">注意（人工复核）</span>
-                <span className="plw-kpi-value warning">{String(review.counts.caution).padStart(2, "0")}</span>
+                <span className="text-xs text-[#766D62]">注意（人工复核）</span>
+                <span className="text-[22px] font-semibold tabular text-[#9A5B13]">
+                  {String(review.counts.caution).padStart(2, "0")}
+                </span>
               </button>
               <button
                 type="button"
-                className={filter === "unverified" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "unverified" ? "open" : "unverified")}
+                className={cn(
+                  "flex flex-col gap-0.5 border-t sm:border-t-0 sm:border-l border-[#E5DDD0] px-4 py-3 text-left transition-colors cursor-pointer",
+                  filter === "unverified" ? "bg-[#F9ECEA]" : "hover:bg-[#FAF7F2]",
+                )}
               >
-                <span className="plw-kpi-label">未核验（不猜条号）</span>
-                <span className="plw-kpi-value unverified">{String(review.counts.unverified).padStart(2, "0")}</span>
+                <span className="text-xs text-[#766D62]">未核验（不猜条号）</span>
+                <span className="text-[22px] font-semibold tabular text-[#57534E]">
+                  {String(review.counts.unverified).padStart(2, "0")}
+                </span>
               </button>
               <button
                 type="button"
-                className={filter === "pass" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "pass" ? "open" : "pass")}
+                className={cn(
+                  "flex flex-col gap-0.5 border-t border-l sm:border-t-0 border-[#E5DDD0] px-4 py-3 text-left transition-colors cursor-pointer",
+                  filter === "pass" ? "bg-[#F9ECEA]" : "hover:bg-[#FAF7F2]",
+                )}
               >
-                <span className="plw-kpi-label">通过（默认折叠）</span>
-                <span className="plw-kpi-value success">{String(review.counts.pass).padStart(2, "0")}</span>
+                <span className="text-xs text-[#766D62]">通过（默认折叠）</span>
+                <span className="text-[22px] font-semibold tabular text-[#1E6B47]">
+                  {String(review.counts.pass).padStart(2, "0")}
+                </span>
               </button>
             </div>
           ) : (
-            <div style={{ padding: "14px 0", borderBottom: "1px solid var(--line)" }}>
+            <div className="mt-3 border-b border-[#E5DDD0] pb-3">
               <Badge tone="unverified">未审查 · 预览清单 {review.cards.length} 项（不运行判定引擎）</Badge>
             </div>
           )}
 
-          <p className="plw-disclaimer">{DEMO_DISCLAIMER}</p>
+          <p className="mt-2.5 text-xs text-[#766D62]">{DEMO_DISCLAIMER}</p>
 
-          <div className={review.sample ? "plw-split" : ""}>
-            {/* Left: Plain-Language Findings Stream */}
-            <div>
-              <div className="plw-list">
+          <div
+            className={cn(
+              "mt-4 grid gap-6 items-start",
+              review.sample ? "grid-cols-1 lg:grid-cols-12" : "grid-cols-1",
+            )}
+          >
+            {/* Left Findings Stream */}
+            <div className={review.sample ? "lg:col-span-7" : ""}>
+              <div className="divide-y divide-[#E5DDD0] rounded-xl border border-[#E5DDD0] bg-[#FFFDF9]">
                 {visible.length === 0 ? (
-                  <p className="plw-meta" style={{ padding: "20px 0" }}>当前筛选档位下没有条目。</p>
+                  <p className="px-4 py-6 text-xs text-[#766D62]">当前筛选档位下没有条目。</p>
                 ) : (
                   visible.map((card) => (
                     <FindingRow
@@ -648,11 +1064,14 @@ function SplitReviewView({
               </div>
 
               {filter === "open" && passed.length > 0 ? (
-                <details className="plw-folded" open={workspace?.displayPreference === "all"}>
-                  <summary>
-                    通过项 {passed.length} 条（{workspace?.displayPreference === "all" ? "已按工作区偏好展开" : "默认折叠，点击展开"}）
+                <details
+                  className="mt-4 rounded-xl border border-[#E5DDD0] bg-[#FFFDF9]"
+                  open={workspace?.displayPreference === "all"}
+                >
+                  <summary className="px-4 py-3 text-[13px] font-medium text-[#4A433A] cursor-pointer">
+                    通过项 {passed.length} 条（{workspace?.displayPreference === "all" ? "已按公司偏好展开" : "默认折叠，点击展开"}）
                   </summary>
-                  <div className="plw-list">
+                  <div className="divide-y divide-[#E5DDD0] border-t border-[#E5DDD0]">
                     {passed.map((card) => (
                       <FindingRow
                         key={card.id}
@@ -668,14 +1087,19 @@ function SplitReviewView({
               ) : null}
             </div>
 
-            {/* Right: Live Highlighted Sample Reader */}
+            {/* Right Sticky Highlighted Reader with Floating UI Popover */}
             {review.sample ? (
-              <aside className="plw-doc-pane" ref={docRef}>
-                <div className="plw-doc-head">
-                  <div>
-                    <strong style={{ fontSize: 13 }}>{review.sample.title}</strong>
-                    <div className="plw-meta">
-                      {review.sample.isCustom ? "自定义文本 · 点击高亮可定位左侧风险" : "虚构演示文本 · 点击标色处定位风险"}
+              <aside
+                ref={docRef}
+                className="lg:col-span-5 lg:sticky lg:top-4 rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] overflow-hidden"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#E5DDD0] bg-[#F4EFE6] px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="truncate font-serif text-[13.5px] font-semibold text-[#1C1915]">
+                      {review.sample.title}
+                    </div>
+                    <div className="text-[11px] text-[#766D62]">
+                      {review.sample.isCustom ? "自定义文本 · 点击标色处弹出改法气泡" : "虚构演示文本 · 点击标色词句弹出改法"}
                     </div>
                   </div>
                   <Button size="sm" variant="secondary" onClick={onOpenEditor}>
@@ -683,25 +1107,27 @@ function SplitReviewView({
                   </Button>
                 </div>
 
-                <div className="plw-doc-body">
+                <div className="max-h-[calc(100vh-300px)] overflow-y-auto px-4 py-4 whitespace-pre-wrap text-[13.5px] leading-[1.8] text-[#1C1915]">
                   {segments.map((seg, idx) =>
                     seg.findingId ? (
                       <span
                         key={`${seg.findingId}-${idx}`}
                         data-finding-id={seg.findingId}
                         title={seg.title}
-                        onClick={() => setSelectedFindingId(seg.findingId!)}
-                        className={[
-                          "plw-hl",
-                          seg.status === "block"
-                            ? "plw-hl-block"
-                            : seg.status === "caution"
-                              ? "plw-hl-caution"
-                              : "plw-hl-unverified",
-                          selectedFindingId === seg.findingId ? "active" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
+                        onClick={(e) => {
+                          setSelectedFindingId(seg.findingId!);
+                          setPopoverFindingId(seg.findingId!);
+                          setAnchorEl(e.currentTarget);
+                        }}
+                        className={cn(
+                          "rounded px-1 py-0.5 cursor-pointer transition-shadow",
+                          seg.status === "block" && "bg-[#FDE2E1] text-[#8D1B1F]",
+                          seg.status === "caution" && "bg-[#FDECC8] text-[#854D0E]",
+                          seg.status !== "block" &&
+                            seg.status !== "caution" &&
+                            "bg-[#EAE6DE] text-[#3F3A34] border-b border-dashed border-[#857D71]",
+                          selectedFindingId === seg.findingId && "ring-2 ring-[#8D2F2A]",
+                        )}
                       >
                         {seg.text}
                       </span>
@@ -711,13 +1137,53 @@ function SplitReviewView({
                   )}
                 </div>
 
-                {review.zhida ? (
-                  <div className="plw-doc-foot">
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                      <strong style={{ color: "#111827" }}>知乎直答参考</strong>
-                      <Badge tone={review.zhida.fixture ? "neutral" : "brand"}>{review.zhida.label}</Badge>
+                {popoverCard ? (
+                  <div
+                    ref={refs.setFloating}
+                    style={floatingStyles}
+                    className="z-40 w-[290px] rounded-xl border border-[#CFC4B2] bg-[#FFFDF9] p-3.5 shadow-xl"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <Badge tone={badgeToneFor(popoverCard.status)}>
+                        {STATUS_LABEL[popoverCard.status]}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={() => setPopoverFindingId(null)}
+                        className="text-[#766D62] hover:text-[#1C1915] cursor-pointer"
+                        aria-label="关闭气泡"
+                      >
+                        <X size={14} />
+                      </button>
                     </div>
-                    <div>{review.zhida.excerpt}</div>
+                    <div className="mt-1.5 text-[13px] font-semibold text-[#1C1915]">
+                      {popoverCard.title}
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[#4A433A]">
+                      {guidanceFor(popoverCard.id, popoverCard.status).suggestion}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPopoverFindingId(null);
+                        onInspectCard(popoverCard);
+                      }}
+                      className="mt-2 text-xs font-medium text-[#8D2F2A] underline underline-offset-2 cursor-pointer"
+                    >
+                      查看完整依据 →
+                    </button>
+                  </div>
+                ) : null}
+
+                {review.zhida ? (
+                  <div className="border-t border-[#E5DDD0] bg-[#F4EFE6]/70 px-4 py-3 text-xs text-[#4A433A]">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <strong className="text-[#1C1915]">知乎直答实务参考</strong>
+                      <Badge tone={review.zhida.fixture ? "neutral" : "seal"}>
+                        {review.zhida.label}
+                      </Badge>
+                    </div>
+                    <p className="m-0 leading-relaxed">{review.zhida.excerpt}</p>
                   </div>
                 ) : null}
               </aside>
@@ -746,39 +1212,49 @@ function FindingRow({
 
   return (
     <article
-      className={selected ? "plw-row selected" : "plw-row"}
       onClick={onFocus}
+      className={cn(
+        "px-4 py-4 transition-colors cursor-pointer",
+        selected ? "bg-[#FDF8F6]" : "hover:bg-[#FAF7F2]",
+      )}
     >
-      <div className="plw-row-head">
-        <span className="plw-row-title">{card.title}</span>
+      <div className="flex items-start justify-between gap-3">
+        <span className="font-serif text-[15px] font-semibold text-[#1C1915]">{card.title}</span>
         <Badge tone={badgeToneFor(card.status)}>{STATUS_LABEL[card.status]}</Badge>
       </div>
 
-      <p className="plw-plain-why">{guide.plainWhy}</p>
+      <p className="mt-1.5 text-[13px] text-[#4A433A]">{guide.plainWhy}</p>
       {card.status !== "pass" ? (
-        <p className="plw-suggestion">
-          建议改法：{guide.suggestion}
+        <p className="mt-1 text-[12.5px] font-medium text-[#8D2F2A]">
+          调整建议：{guide.suggestion}
         </p>
       ) : null}
 
-      <div className="plw-row-excerpt">
-        <span className="plw-meta" style={{ marginRight: 6 }}>命中依据</span>
+      <div className="mt-2 rounded-md bg-[#F4EFE6]/75 px-3 py-2 text-[12.5px] text-[#4A433A]">
+        <span className="mr-2 text-[#766D62]">材料原句</span>
         {card.evidence.excerpt}
       </div>
 
-      <div className="plw-row-anchors" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5"
+        onClick={(e) => e.stopPropagation()}
+      >
         {card.source_anchor.slice(0, 2).map((anchor) => (
           <button
             key={`${card.id}-${anchor.url}-${anchor.title}`}
             type="button"
-            className="plw-anchor-link"
             onClick={() => onOpenUrl(anchor.url)}
+            className="inline-flex items-center gap-1 text-xs text-[#1E435A] underline decoration-[#1E435A]/35 underline-offset-2 hover:decoration-[#1E435A] cursor-pointer"
           >
             [{anchor.sourceClassLabel}] {anchor.title}
             <ArrowUpRight size={12} strokeWidth={1.6} />
           </button>
         ))}
-        <button type="button" className="plw-anchor-link" onClick={onInspect}>
+        <button
+          type="button"
+          onClick={onInspect}
+          className="text-xs font-medium text-[#8D2F2A] underline underline-offset-2 cursor-pointer"
+        >
           查看全部 {card.source_anchor.length} 条依据 →
         </button>
       </div>
@@ -798,7 +1274,7 @@ function GuidedOnboardingView({
   onExportSeed: (bp: SeedBlueprint) => void;
 }) {
   const [companyLabel, setCompanyLabel] = useState(
-    initialSoil === "通用演示土壤（可适配不同公司）" ? "示例科技公司法务部" : initialSoil,
+    initialSoil === "通用演示企业（可适配不同团队）" ? "示例科技公司法务部" : initialSoil,
   );
   const [role, setRole] = useState<GrillAnswers["role"]>("inhouse-legal");
   const [industry, setIndustry] = useState<GrillAnswers["industry"]>("public");
@@ -806,7 +1282,6 @@ function GuidedOnboardingView({
   const [output, setOutput] = useState<GrillAnswers["output"]>("memo");
   const [sources, setSources] = useState<GrillAnswers["sources"]>("both");
   const [display, setDisplay] = useState<GrillAnswers["display"]>("open");
-  const [jurisdiction, setJurisdiction] = useState<"CN" | "other">("CN");
 
   const previewWorkspace = useMemo(
     () =>
@@ -821,10 +1296,10 @@ function GuidedOnboardingView({
             display,
             uncertainty: "manual",
           },
-          jurisdiction,
+          "CN",
         ),
       ),
-    [role, industry, task, output, sources, display, jurisdiction],
+    [role, industry, task, output, sources, display],
   );
 
   const previewBlueprint = useMemo(
@@ -833,67 +1308,78 @@ function GuidedOnboardingView({
         previewWorkspace,
         previewWorkspace.activePackId,
         connectorMode,
-        companyLabel || "自定义公司土壤",
+        companyLabel || "自定义公司团队",
       ),
     [previewWorkspace, connectorMode, companyLabel],
   );
 
   return (
     <>
-      <div className="plw-section-head">
-        <div>
-          <h1>30 秒把工作台接入你们公司（Grill Me 引导）</h1>
-          <p>
-            不用自己写配置或懂工程代码：点选左侧三步日常习惯，右侧会实时生长出适合你们公司的工作台，点一下就能开始用。
-          </p>
-        </div>
+      <div className="border-b border-[#E5DDD0] pb-4">
+        <h1 className="font-serif text-[20px] font-semibold text-[#1C1915]">
+          30 秒把工作台接入你们公司
+        </h1>
+        <p className="mt-1 text-[13px] text-[#766D62]">
+          不用写配置文件或懂技术细节：左侧三步点选团队日常习惯，右侧实时长出专属方案，点一下就能开始试用。
+        </p>
       </div>
 
-      <div className="plw-onboard-grid">
-        {/* Left: Conversational Chip Flow */}
-        <div>
-          <section className="plw-onboard-step" style={{ paddingTop: 4 }}>
-            <h3>第 1 步 · 你们是谁？平时主要审哪类材料？</h3>
-            <p className="plw-meta">决定工作台的默认检查清单与结果语气。</p>
-            <label className="plw-field-label" htmlFor="onboard-company">
-              公司 / 团队名称（演示可填虚构名称）
+      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        <div className="lg:col-span-7 space-y-5">
+          {/* Step 1 */}
+          <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+            <h3 className="font-serif text-[15px] font-semibold text-[#1C1915]">
+              第 1 步 · 你们是什么团队？主要审查哪类材料？
+            </h3>
+            <label className="mt-3 block text-xs font-medium text-[#4A433A]" htmlFor="ob-company">
+              公司或团队名称（演示可填虚构名称）
             </label>
             <input
-              id="onboard-company"
-              className="plw-input"
+              id="ob-company"
+              className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] text-[#1C1915]"
               value={companyLabel}
               onChange={(e) => setCompanyLabel(e.target.value)}
               placeholder="例如：星河科技有限公司合规部"
             />
-            <div className="plw-chip-group">
+            <div className="mt-3 flex flex-wrap gap-2">
               {[
                 { value: "inhouse-legal", label: "企业法务" },
                 { value: "law-firm", label: "律所律师" },
                 { value: "compliance", label: "合规团队" },
-                { value: "business", label: "业务 / 产品自查" },
+                { value: "business", label: "业务与产品自查" },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className={role === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setRole(opt.value as GrillAnswers["role"])}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    role === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-            <div className="plw-chip-group">
+            <div className="mt-3 flex flex-wrap gap-2">
               {[
-                { value: "public", label: "对外宣传与发布稿（完整引擎）" },
-                { value: "ai-product", label: "AI 与科技产品说明（完整引擎）" },
+                { value: "public", label: "对外宣传与发布稿（完整规则）" },
+                { value: "ai-product", label: "人工智能产品说明（完整规则）" },
                 { value: "medicine", label: "医药健康宣称（生成预览包）" },
-                { value: "automotive", label: "智能汽车宣传（动态生成预览包）" },
+                { value: "automotive", label: "智能汽车宣传（生成预览包）" },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className={industry === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setIndustry(opt.value as GrillAnswers["industry"])}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    industry === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
@@ -901,37 +1387,49 @@ function GuidedOnboardingView({
             </div>
           </section>
 
-          <section className="plw-onboard-step">
-            <h3>第 2 步 · 最怕漏掉什么风险？想要什么知识依据？</h3>
-            <p className="plw-meta">会把最关心的风险排到最前面，并挂载对应依据来源。</p>
-            <div className="plw-chip-group">
+          {/* Step 2 */}
+          <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+            <h3 className="font-serif text-[15px] font-semibold text-[#1C1915]">
+              第 2 步 · 最怕漏掉什么风险？想要哪类依据？
+            </h3>
+            <div className="mt-3 flex flex-wrap gap-2">
               {[
-                { value: "absolute-claims", label: "最怕：绝对化宣传词" },
+                { value: "absolute-claims", label: "最怕：绝对化宣传用语" },
                 { value: "personal-info", label: "最怕：隐私与数据越界" },
-                { value: "ai-label", label: "最怕：AI 能力夸大与漏标识" },
-                { value: "medical-claims", label: "最怕：医疗/特殊红线" },
+                { value: "ai-label", label: "最怕：能力夸大与漏标识" },
+                { value: "medical-claims", label: "最怕：医疗与特殊红线" },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className={task === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setTask(opt.value as RiskFocus)}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    task === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-            <div className="plw-chip-group">
+            <div className="mt-3 flex flex-wrap gap-2">
               {[
                 { value: "both", label: "官方法源 + 知乎实务讨论（推荐）" },
-                { value: "official", label: "只看官方法源入口" },
-                { value: "zhihu", label: "只看知乎讨论与直答" },
+                { value: "official", label: "仅官方法源入口" },
+                { value: "zhihu", label: "仅知乎讨论与直答" },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className={sources === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setSources(opt.value as GrillAnswers["sources"])}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    sources === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
@@ -939,10 +1437,15 @@ function GuidedOnboardingView({
             </div>
           </section>
 
-          <section className="plw-onboard-step" style={{ borderBottom: 0 }}>
-            <h3>第 3 步 · 偏好怎么看结果？底稿发给谁？</h3>
-            <p className="plw-meta">确定性底线已锁定：{MANUAL_REVIEW}。</p>
-            <div className="plw-chip-group">
+          {/* Step 3 */}
+          <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+            <h3 className="font-serif text-[15px] font-semibold text-[#1C1915]">
+              第 3 步 · 偏好怎么看结果？最终底稿给谁用？
+            </h3>
+            <p className="mt-1 text-xs text-[#766D62]">
+              安全底线已锁定：{MANUAL_REVIEW}，不自动生成生效法律结论。
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
               {[
                 { value: "open", label: "先看风险，折叠通过项（推荐）" },
                 { value: "all", label: "全量展开所有检查项" },
@@ -950,86 +1453,90 @@ function GuidedOnboardingView({
                 <button
                   key={opt.value}
                   type="button"
-                  className={display === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setDisplay(opt.value as GrillAnswers["display"])}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    display === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
               ))}
               {[
-                { value: "memo", label: "导出风险意见底稿" },
-                { value: "checklist", label: "逐项检查清单" },
-                { value: "summary", label: "业务易读精简版" },
+                { value: "memo", label: "输出完整风险底稿" },
+                { value: "checklist", label: "输出逐项检查清单" },
+                { value: "summary", label: "输出业务易读精简版" },
               ].map((opt) => (
                 <button
                   key={opt.value}
                   type="button"
-                  className={output === opt.value ? "plw-chip on" : "plw-chip"}
                   onClick={() => setOutput(opt.value as GrillAnswers["output"])}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-[13px] transition-colors cursor-pointer",
+                    output === opt.value
+                      ? "border-[#8D2F2A] bg-[#F9ECEA] text-[#8D2F2A] font-semibold"
+                      : "border-[#E5DDD0] bg-[#FAF7F2] text-[#4A433A] hover:border-[#CFC4B2]",
+                  )}
                 >
                   {opt.label}
                 </button>
               ))}
             </div>
-            <div className="plw-chip-group">
-              <button
-                type="button"
-                className={jurisdiction === "CN" ? "plw-chip on" : "plw-chip"}
-                onClick={() => setJurisdiction("CN")}
-              >
-                适用法域：中国大陆
-              </button>
-              <button
-                type="button"
-                className={jurisdiction === "other" ? "plw-chip on" : "plw-chip"}
-                onClick={() => setJurisdiction("other")}
-              >
-                其他法域（命中全部降为未核验）
-              </button>
-            </div>
           </section>
         </div>
 
-        {/* Right: Live Preview Card */}
-        <aside className="plw-preview-card">
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600, color: "#0F3A5D" }}>
+        {/* Right Live Preview Card */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-4 rounded-xl border border-[#E8C9C5] bg-[#FDF8F6] p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-serif text-[15px] font-semibold text-[#8D2F2A]">
               <Sparkles size={15} strokeWidth={1.7} />
-              已为你实时生成工作台方案
+              已为你实时配好专属工作台
             </span>
-            <Badge tone={previewWorkspace.engine === "preview" ? "unverified" : "brand"}>
-              {previewWorkspace.engine === "preview" ? "预览模式" : "完整引擎"}
+            <Badge tone={previewWorkspace.engine === "preview" ? "unverified" : "seal"}>
+              {previewWorkspace.engine === "preview" ? "预览清单" : "完整规则"}
             </Badge>
           </div>
 
-          <dl className="plw-dl" style={{ marginTop: 14 }}>
-            <div className="plw-dl-row">
-              <dt>对接公司</dt>
-              <dd>{companyLabel || "自定义公司"}</dd>
+          <dl className="mt-4 divide-y divide-[#E8C9C5]/70 text-[13px]">
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">适配对象</dt>
+              <dd className="font-medium text-[#1C1915]">{companyLabel || "自定义团队"}</dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>挂载工作流</dt>
-              <dd>{previewWorkspace.activePackId}</dd>
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">启用规则包</dt>
+              <dd className="font-medium text-[#1C1915]">
+                {PACK_TITLE_ZH[previewBlueprint.activePackId] ?? previewBlueprint.activePackId}
+              </dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>默认视角</dt>
-              <dd>{previewWorkspace.roleLabel} · {previewWorkspace.outputLabel}</dd>
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">默认视角</dt>
+              <dd className="font-medium text-[#1C1915]">
+                {previewWorkspace.roleLabel} · {previewWorkspace.outputLabel}
+              </dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>置顶风险</dt>
-              <dd>{previewWorkspace.taskLabel}</dd>
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">置顶关注</dt>
+              <dd className="font-medium text-[#1C1915]">{previewWorkspace.taskLabel}</dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>依据来源</dt>
-              <dd>{previewWorkspace.connectors.join(" + ")}</dd>
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">依据来源</dt>
+              <dd className="font-medium text-[#1C1915]">
+                {sources === "both"
+                  ? "官方法源 + 知乎讨论与直答"
+                  : sources === "official"
+                    ? "仅官方法源入口"
+                    : "仅知乎讨论与直答"}
+              </dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>安全闸门</dt>
-              <dd>{MANUAL_REVIEW}</dd>
+            <div className="grid grid-cols-[92px_1fr] gap-2 py-2.5">
+              <dt className="text-[#766D62]">复核底线</dt>
+              <dd className="font-medium text-[#1C1915]">{MANUAL_REVIEW}</dd>
             </div>
           </dl>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 18 }}>
+          <div className="mt-5 flex flex-col gap-2.5">
             <Button
               variant="primary"
               size="md"
@@ -1044,12 +1551,9 @@ function GuidedOnboardingView({
               onClick={() => onExportSeed(previewBlueprint)}
             >
               <Download size={15} strokeWidth={1.6} />
-              导出公司接入包 (fde-seed.yaml)
+              导出公司接入配置文件
             </Button>
           </div>
-          <p className="plw-meta" style={{ marginTop: 10 }}>
-            小提示：不需要写代码，点「立即进入」就能直接贴入公司文本试审；工程师也可以下载 YAML 配置直接二开对接。
-          </p>
         </aside>
       </div>
     </>
@@ -1080,100 +1584,108 @@ function BlueprintAndConnectorsView({
 
   return (
     <>
-      <div className="plw-section-head">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#E5DDD0] pb-4">
         <div>
-          <h1>接入包结构与 FDE 工程契约</h1>
-          <p>面向研发与技术评审：展示「万能种子」的 5 个标准接口槽位、声明式 YAML 包结构及知乎开放平台连接器。</p>
+          <h1 className="font-serif text-[20px] font-semibold text-[#1C1915]">
+            行业规则包与企业对接接口
+          </h1>
+          <p className="mt-1 text-[13px] text-[#766D62]">
+            面向技术与实施同学：查看「万能种子」的五大对接接口、声明式规则清单与知乎开放平台连接状态。
+          </p>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="flex items-center gap-2">
           <Button size="sm" variant="secondary" onClick={onOpenConfig}>
             <PlugZap size={14} strokeWidth={1.6} />
             配置知乎密钥
           </Button>
           <Button size="sm" variant="primary" onClick={onExportSeed}>
             <Download size={14} strokeWidth={1.6} />
-            导出 fde-seed.yaml
+            导出企业配置文件
           </Button>
         </div>
       </div>
 
-      <div className="plw-grid-2">
-        <section className="plw-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h3 className="plw-panel-title">知乎数据开放平台连接器</h3>
+      <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-serif text-[15px] font-semibold text-[#1C1915]">知乎数据开放平台连接</h3>
             <Badge tone={review?.connector.mode === "live" ? "success" : "unverified"}>
               {review?.connector.mode === "live" ? "实时检索中" : "演示夹具"}
             </Badge>
           </div>
-          <p className="plw-panel-sub">
+          <p className="mt-2 text-[13px] text-[#4A433A]">
             {hasEnvSecret
-              ? "已加载本机 .env.local 凭证，亦可在右上角切换或清空。"
-              : "未填密钥时诚实标注「演示夹具，非实时检索」；填入后直连知乎搜索与直答，自动脱敏法条条号。"}
+              ? "已加载本机环境凭证，也可点击「配置知乎密钥」切换或覆盖。"
+              : "未配置凭证时诚实标注「演示夹具，非实时检索」；填入密钥后直连知乎搜索与直答，自动脱敏法条条号。"}
           </p>
-          <dl className="plw-dl">
-            <div className="plw-dl-row">
-              <dt>站内搜索</dt>
-              <dd><span className="plw-code">GET /api/v1/content/zhihu_search</span></dd>
-            </div>
-            <div className="plw-dl-row">
-              <dt>知乎直答</dt>
-              <dd><span className="plw-code">POST /v1/chat/completions</span></dd>
-            </div>
-          </dl>
         </section>
 
-        <section className="plw-panel">
-          <h3 className="plw-panel-title">当前土壤挂载状态</h3>
-          <p className="plw-panel-sub">所有业务工作流均通过同一套轻契约字段渲染，不改壳即可扩行业。</p>
-          <dl className="plw-dl">
-            <div className="plw-dl-row">
-              <dt>当前土壤</dt>
-              <dd>{blueprint.soilName}</dd>
-            </div>
-            <div className="plw-dl-row">
-              <dt>统一输出</dt>
-              <dd><span className="plw-code">status / severity / evidence / source_anchor / artifacts</span></dd>
-            </div>
-          </dl>
+        <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+          <h3 className="font-serif text-[15px] font-semibold text-[#1C1915]">当前适配企业画像</h3>
+          <p className="mt-2 text-[13px] text-[#4A433A]">
+            当前适配：<strong className="text-[#1C1915]">{blueprint.soilName}</strong>
+          </p>
+          <p className="mt-1 text-xs text-[#766D62]">
+            所有业务工作流包统一通过「状态、风险等级、材料证据、出处链接、底稿产物」五项轻标准输出，换行业不改工作台界面。
+          </p>
         </section>
       </div>
 
-      <h3 style={{ margin: "24px 0 6px", fontSize: 15, fontWeight: 600 }}>FDE 企业落地五槽位</h3>
-      <table className="plw-slot-table">
-        <thead>
-          <tr>
-            <th style={{ width: 72 }}>层级</th>
-            <th style={{ width: 168 }}>槽位名称</th>
-            <th style={{ width: 92 }}>状态</th>
-            <th>当前演示绑定</th>
-            <th>对接企业时替换目标</th>
-          </tr>
-        </thead>
-        <tbody>
-          {blueprint.slots.map((slot) => (
-            <tr key={slot.id}>
-              <td><span className="plw-code">{slot.layer}</span></td>
-              <td><strong>{slot.name}</strong></td>
-              <td>
-                <Badge tone={slot.currentState === "live" ? "success" : slot.currentState === "preview" ? "unverified" : "brand"}>
-                  {slot.currentState === "live" ? "实时" : slot.currentState === "preview" ? "预览" : "就绪"}
-                </Badge>
-              </td>
-              <td>{slot.currentBinding}</td>
-              <td className="plw-meta" style={{ fontSize: 12.5 }}>{slot.enterpriseTarget}</td>
+      <h3 className="mt-7 mb-2 font-serif text-[15px] font-semibold text-[#1C1915]">
+        企业落地五大接口
+      </h3>
+      <div className="overflow-x-auto rounded-xl border border-[#E5DDD0] bg-[#FFFDF9]">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-[#E5DDD0] bg-[#F4EFE6] text-left text-xs text-[#4A433A]">
+              <th className="px-4 py-2.5">层级</th>
+              <th className="px-4 py-2.5">接口名称</th>
+              <th className="px-4 py-2.5">状态</th>
+              <th className="px-4 py-2.5">当前演示绑定</th>
+              <th className="px-4 py-2.5">对接真实企业时替换目标</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-[#E5DDD0]">
+            {blueprint.slots.map((slot) => (
+              <tr key={slot.id}>
+                <td className="px-4 py-3 font-medium text-[#8D2F2A]">{slot.layer}</td>
+                <td className="px-4 py-3 font-semibold text-[#1C1915]">{slot.name}</td>
+                <td className="px-4 py-3">
+                  <Badge
+                    tone={
+                      slot.currentState === "live"
+                        ? "success"
+                        : slot.currentState === "preview"
+                          ? "unverified"
+                          : "seal"
+                    }
+                  >
+                    {slot.currentState === "live" ? "实时" : slot.currentState === "preview" ? "预览" : "就绪"}
+                  </Badge>
+                </td>
+                <td className="px-4 py-3 text-[#4A433A]">{slot.currentBinding}</td>
+                <td className="px-4 py-3 text-xs text-[#766D62]">{slot.enterpriseTarget}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-      <h3 style={{ margin: "24px 0 8px", fontSize: 15, fontWeight: 600 }}>声明式工作流包（YAML Packs）</h3>
-      <div className="plw-pack-tabs" style={{ marginBottom: 12 }}>
+      <h3 className="mt-7 mb-2 font-serif text-[15px] font-semibold text-[#1C1915]">
+        行业规则包清单预览
+      </h3>
+      <div className="mb-3 flex flex-wrap gap-2">
         {packDetails.map((p) => (
           <button
             key={p.id}
             type="button"
-            className={p.id === current?.id ? "plw-tab active" : "plw-tab"}
             onClick={() => setSelectedId(p.id)}
+            className={cn(
+              "rounded-lg border px-3 py-1.5 text-[13px] cursor-pointer",
+              p.id === current?.id
+                ? "border-[#8D2F2A] bg-[#F9ECEA] font-semibold text-[#8D2F2A]"
+                : "border-[#E5DDD0] bg-[#FFFDF9] text-[#4A433A]",
+            )}
           >
             {p.manifest.title}
           </button>
@@ -1181,26 +1693,28 @@ function BlueprintAndConnectorsView({
       </div>
 
       {current ? (
-        <section className="plw-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <section className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="plw-panel-title">{current.manifest.title}（{current.id}）</h3>
-              <p className="plw-panel-sub">{current.manifest.description}</p>
+              <h4 className="font-serif text-[15px] font-semibold text-[#1C1915]">
+                {current.manifest.title}
+              </h4>
+              <p className="mt-1 text-xs text-[#766D62]">{current.manifest.description}</p>
             </div>
             <Button size="sm" variant="primary" onClick={() => onActivatePack(current.id)}>
               在工作台打开此包
             </Button>
           </div>
-          <div className="plw-list" style={{ marginTop: 12 }}>
+          <div className="mt-4 divide-y divide-[#E5DDD0] border-t border-[#E5DDD0]">
             {current.checklist.items.map((item) => (
-              <div key={item.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <strong style={{ fontSize: 13 }}>{item.title}</strong>
+              <div key={item.id} className="py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-[13px] text-[#1C1915]">{item.title}</strong>
                   <Badge tone={item.severity === "block" ? "danger" : item.severity === "caution" ? "warning" : "neutral"}>
-                    {item.detect}
+                    {DETECT_ZH[item.detect] ?? item.detect}
                   </Badge>
                 </div>
-                <div className="plw-meta" style={{ marginTop: 2 }}>{item.prompt}</div>
+                <div className="mt-1 text-xs text-[#766D62]">{item.prompt}</div>
               </div>
             ))}
           </div>
@@ -1265,10 +1779,10 @@ function MaterialEditorSheet({
             />
             <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
               <Upload size={13} strokeWidth={1.6} />
-              上传 .txt / .md
+              上传本地文档
             </Button>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={onClose}>
               取消
             </Button>
@@ -1279,23 +1793,23 @@ function MaterialEditorSheet({
         </>
       }
     >
-      <label className="plw-field-label" style={{ marginTop: 0 }} htmlFor="mat-title">
+      <label className="block text-xs font-medium text-[#4A433A]" htmlFor="mat-title">
         材料标题
       </label>
       <input
         id="mat-title"
-        className="plw-input"
+        className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] text-[#1C1915]"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="例如：虚构测试发布稿"
       />
-      <label className="plw-field-label" htmlFor="mat-body">
+      <label className="mt-4 block text-xs font-medium text-[#4A433A]" htmlFor="mat-body">
         材料正文
       </label>
       <textarea
         id="mat-body"
-        className="plw-textarea"
         rows={14}
+        className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] leading-relaxed text-[#1C1915]"
         value={body}
         onChange={(e) => setBody(e.target.value)}
         placeholder="输入待检查文本，如「全网第一」「绝对安全」「替代律师」「第 99 条」..."
@@ -1326,7 +1840,7 @@ function CardDetailSheet({
       footer={
         <>
           <Button size="sm" variant="secondary" onClick={onSaveMemo}>
-            保存审查底稿 (.md)
+            保存审查底稿
           </Button>
           <Button size="sm" variant="primary" onClick={onClose}>
             完成查看
@@ -1336,33 +1850,39 @@ function CardDetailSheet({
     >
       {card && guide ? (
         <>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="flex items-center gap-2">
             <Badge tone={badgeToneFor(card.status)}>{STATUS_LABEL[card.status]}</Badge>
-            <span className="plw-meta">严重度：{card.severity}</span>
+            <span className="text-xs text-[#766D62]">风险等级：{SEVERITY_ZH[card.severity]}</span>
           </div>
 
-          <label className="plw-field-label">通俗风险解释</label>
-          <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink)" }}>{guide.plainWhy}</p>
+          <div className="mt-4 text-xs font-medium text-[#766D62]">通俗风险解释</div>
+          <p className="mt-1 text-[13.5px] text-[#1C1915]">{guide.plainWhy}</p>
 
-          <label className="plw-field-label">建议修改方向</label>
-          <p style={{ margin: 0, fontSize: 13.5, color: "#0F3A5D" }}>{guide.suggestion}</p>
+          <div className="mt-4 text-xs font-medium text-[#766D62]">调整建议</div>
+          <p className="mt-1 text-[13.5px] text-[#8D2F2A]">{guide.suggestion}</p>
 
-          <label className="plw-field-label">样本证据摘录</label>
-          <div className="plw-row-excerpt">{card.evidence.excerpt}</div>
+          <div className="mt-4 text-xs font-medium text-[#766D62]">材料原句摘录</div>
+          <div className="mt-1 rounded-lg bg-[#F4EFE6] px-3.5 py-2.5 text-[13px] text-[#1C1915]">
+            {card.evidence.excerpt}
+          </div>
 
-          <label className="plw-field-label">可追溯依据（点击打开原文核对）</label>
-          <div className="plw-list">
+          <div className="mt-5 text-xs font-medium text-[#766D62]">可追溯依据（点击打开原文核对）</div>
+          <div className="mt-2 divide-y divide-[#E5DDD0] border-t border-[#E5DDD0]">
             {card.source_anchor.map((anchor) => (
-              <div key={`${card.id}-${anchor.url}-${anchor.title}`} style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>
-                <button type="button" className="plw-anchor-link" onClick={() => onOpenUrl(anchor.url)}>
+              <div key={`${card.id}-${anchor.url}-${anchor.title}`} className="py-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenUrl(anchor.url)}
+                  className="inline-flex items-center gap-1 text-[13px] font-medium text-[#1E435A] underline decoration-[#1E435A]/35 underline-offset-2 hover:decoration-[#1E435A] cursor-pointer text-left"
+                >
                   {anchor.title}
                   <ArrowUpRight size={13} strokeWidth={1.6} />
                 </button>
-                <div className="plw-meta" style={{ marginTop: 4 }}>
+                <div className="mt-1 text-xs text-[#766D62]">
                   {anchor.sourceClassLabel} · {anchor.label}
                   {anchor.fixture ? " · 不是实时检索" : ""}
                 </div>
-                <div style={{ marginTop: 4, fontSize: 12.5, color: "var(--ink-2)" }}>{anchor.excerpt}</div>
+                <div className="mt-1 text-xs leading-relaxed text-[#4A433A]">{anchor.excerpt}</div>
               </div>
             ))}
           </div>
@@ -1395,8 +1915,8 @@ function ConnectorSheet({
     <SlideOverSheet
       open={open}
       onClose={onClose}
-      title="知乎数据开放平台连接器"
-      description="凭证仅保留在本机浏览器或本地 .env.local，绝不写入公开仓库。"
+      title="知乎数据开放平台连接设置"
+      description="凭证仅保留在本机浏览器或本地环境文件中，绝不写入公开仓库。"
       footer={
         <>
           <Button size="sm" variant="secondary" onClick={() => onSave(null)}>
@@ -1418,39 +1938,39 @@ function ConnectorSheet({
         </>
       }
     >
-      <p className="plw-meta" style={{ marginTop: 0 }}>
+      <p className="text-xs text-[#766D62]">
         当前状态：{connectorInfo?.label ?? "未读取"}
-        {hasEnvSecret ? "（已加载本机 .env.local 凭证）" : ""}
+        {hasEnvSecret ? "（已加载本机环境凭证）" : ""}
       </p>
 
-      <label className="plw-field-label" htmlFor="zh-secret">
-        ZHIHU_ACCESS_SECRET
+      <label className="mt-4 block text-xs font-medium text-[#4A433A]" htmlFor="zh-secret">
+        知乎开放平台密钥
       </label>
       <input
         id="zh-secret"
-        className="plw-input"
+        className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] text-[#1C1915]"
         type="password"
         value={secret}
         onChange={(e) => setSecret(e.target.value)}
-        placeholder="输入你的知乎 Access Secret"
+        placeholder="输入你的知乎平台访问密钥"
       />
 
-      <label className="plw-field-label" htmlFor="zh-base">
-        ZHIHU_API_BASE
+      <label className="mt-4 block text-xs font-medium text-[#4A433A]" htmlFor="zh-base">
+        接口服务地址
       </label>
       <input
         id="zh-base"
-        className="plw-input"
+        className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] text-[#1C1915]"
         value={apiBase}
         onChange={(e) => setApiBase(e.target.value)}
       />
 
-      <label className="plw-field-label" htmlFor="zh-model">
-        知乎直答模型
+      <label className="mt-4 block text-xs font-medium text-[#4A433A]" htmlFor="zh-model">
+        知乎直答模型档位
       </label>
       <input
         id="zh-model"
-        className="plw-input"
+        className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FAF7F2] px-3 py-2 text-[13px] text-[#1C1915]"
         value={model}
         onChange={(e) => setModel(e.target.value)}
       />
