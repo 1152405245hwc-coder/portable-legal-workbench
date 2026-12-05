@@ -14,14 +14,21 @@ import { reviewLoadedPack } from "../src/lib/review";
 import { buildSeedBlueprint, renderSeedYaml } from "../src/lib/seed";
 import { MANUAL_REVIEW } from "../src/lib/types";
 import { composeCompanyPack } from "../src/lib/treeBuilder";
+import {
+  buildPackFromCompiledDraft,
+  compilePolicyDocuments,
+  DEMO_POLICY_LIVE_ECOMMERCE,
+  DEMO_POLICY_SAAS_NDA,
+} from "../src/lib/docCompiler";
 import { createConnector, readZhidaText, readZhihuItems } from "../src/lib/zhihu";
 
 const ROOT = path.resolve(__dirname, "..");
 
 describe("packs and review engine", () => {
-  it("loads all three canonical packs in display order", () => {
+  it("loads all four canonical packs with finance showcase first", () => {
     const packs = loadAllPacks(ROOT);
     expect(packs.map((p) => p.id)).toEqual([
+      "finance-compliance",
       "public-materials",
       "ai-product-compliance",
       "medicine-claims",
@@ -205,5 +212,51 @@ describe("tree builder composable workflows", () => {
     expect(ruleIds).not.toContain("custom-company-forbidden");
     expect(ruleIds).not.toContain("custom-company-required");
     expect(ruleIds).not.toContain("data-crossborder-notice");
+  });
+});
+
+describe("flagship finance showcase & document reverse-engineering compiler", () => {
+  it("reviews finance-compliance showcase pack with deep regulatory traps and redacted citations", async () => {
+    const pack = loadPack("finance-compliance", ROOT);
+    const review = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(review.mode).toBe("full");
+    expect(review.counts.block).toBeGreaterThanOrEqual(3);
+    expect(review.counts.unverified).toBeGreaterThanOrEqual(1);
+    const selfCit = review.cards.find((c) => c.id === "fin-self-citation");
+    expect(selfCit?.status).toBe("unverified");
+    expect(review.cards.every((c) => !hasArticleNumber(c.evidence.reason ?? ""))).toBe(true);
+  });
+
+  it("reverse-compiles unstructured ecommerce & SaaS policies into runnable packs", async () => {
+    const ecomDraft = compilePolicyDocuments(
+      DEMO_POLICY_LIVE_ECOMMERCE.docs,
+      DEMO_POLICY_LIVE_ECOMMERCE.companyName,
+    );
+    expect(ecomDraft.rules.length).toBeGreaterThanOrEqual(4);
+    expect(ecomDraft.rules.some((r) => r.detect === "problem")).toBe(true);
+    expect(ecomDraft.rules.some((r) => r.detect === "require")).toBe(true);
+    expect(ecomDraft.rules.some((r) => r.detect === "citation")).toBe(true);
+
+    // Disable one rule and verify hot-load skips disabled items
+    ecomDraft.rules[0].enabled = false;
+    const disabledId = ecomDraft.rules[0].id;
+
+    const ecomPack = buildPackFromCompiledDraft(ecomDraft);
+    expect(ecomPack.id).toBe("custom-company-tree");
+    expect(ecomPack.checklist.items.some((i) => i.id === disabledId)).toBe(false);
+
+    const ecomReview = await reviewLoadedPack(ecomPack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(ecomReview.counts.block).toBeGreaterThan(0);
+
+    const saasDraft = compilePolicyDocuments(
+      DEMO_POLICY_SAAS_NDA.docs,
+      DEMO_POLICY_SAAS_NDA.companyName,
+    );
+    const saasPack = buildPackFromCompiledDraft(saasDraft);
+    expect(saasPack.manifest.title).toContain("SaaS");
   });
 });

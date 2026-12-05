@@ -143,11 +143,53 @@ const GUIDANCE_BY_ID: Record<string, ItemGuidance> = {
     plainWhy: "材料中暂未识别到贵司自定义的必备声明关键词，建议人工复查是否已用其他措辞写明。",
     suggestion: "建议在合适位置补全贵司要求保留的标准提示表述。",
   },
+  "fin-principal-guarantee": {
+    plainWhy: "资管及基金推介出现保本收益、稳赚不赔、保底回报等刚兑暗示，属于金融强监管高危红线。",
+    suggestion: "建议替换为客观产品风险等级及收益计算口径说明，严禁作确定性回报承诺。",
+  },
+  "fin-selective-performance": {
+    plainWhy: "仅截选高收益片段并宣称「零亏损记录」「稳居第一」，容易误导投资者忽略回撤风险。",
+    suggestion: "建议改为展示完整运作区间净值表现，并加粗标明「过往业绩不预示未来表现」。",
+  },
+  "fin-liquidity-mismatch": {
+    plainWhy: "向客户承诺「随时无条件赎回」「零锁定期」，若与基金合同封闭/赎回规则冲突将引发合规违约。",
+    suggestion: "建议对照基金合同逐字写明实际开放日、锁定期及巨额赎回限制。",
+  },
+  "fin-fee-rebate": {
+    plainWhy: "出现私下签署补充协议、返还认购费或代持份额等描述，存在抽屉协议与利益输送高风险。",
+    suggestion: "建议停止一切表外/口头特殊承诺，费用减免与持有人资格须纳入正式合同及适当性核验。",
+  },
+  "fin-qualified-investor": {
+    plainWhy: "对外推介未显式写出「合格投资者」门槛提示，存在面向不特定公众公开募集的合规风险。",
+    suggestion: "建议在材料首屏及文末显眼位置补充合格投资者资质提示与风险自担声明。",
+  },
+  "fin-self-citation": {
+    plainWhy: "材料中引用了具体条号，本台不直接背书数字正确性，需交由持牌合规或法务人员复核现行文本。",
+    suggestion: "建议核对现行监管规范公布文本后再保留或删去具体数字编号。",
+  },
 };
 
 export function guidanceFor(id: string, status: WorkStatus): ItemGuidance {
   const known = GUIDANCE_BY_ID[id];
   if (known) return known;
+  if (id.startsWith("compiled-forbid-") && status !== "pass") {
+    return {
+      plainWhy: "该表述命中了从贵司导入文档中自动抽取的禁用红线词，需对照内部口径重点排查。",
+      suggestion: "建议结合具体业务场景删除或改写为事实性、限定性表述，必要时提交法务确认。",
+    };
+  }
+  if (id.startsWith("compiled-req-") && status !== "pass") {
+    return {
+      plainWhy: "当前材料尚未识别到贵司上传制度要求必备的提示声明或关键条款。",
+      suggestion: "建议在文末或对应条款位置补齐必备声明后再行对外发送或签署。",
+    };
+  }
+  if (id.startsWith("compiled-gate-")) {
+    return {
+      plainWhy: "该项对应贵司制度中明确要求人工复核、签字或外部核验的审批节点。",
+      suggestion: "系统仅标注提醒并留给人工拍板，请完成对应审批留痕后再放行。",
+    };
+  }
   if (status === "unverified") {
     return {
       plainWhy: "系统未能确认该项是否满足要求，或材料中存在需人工核对的编号与事实。",
@@ -214,7 +256,7 @@ export function buildHighlightedSegments(
         });
         searchFrom = idx + term.length;
       }
-    } else if (f.id === "self-citation") {
+    } else if (f.id.endsWith("self-citation")) {
       const rx = /第\s*[0-9０-９一二三四五六七八九十百千万零两]+\s*条/g;
       let m: RegExpExecArray | null;
       while ((m = rx.exec(body)) !== null) {

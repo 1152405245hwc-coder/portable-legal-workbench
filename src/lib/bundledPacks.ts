@@ -1,3 +1,8 @@
+import financePackYaml from "../../packs/finance-compliance-pack/pack.yaml?raw";
+import financeSkillMd from "../../packs/finance-compliance-pack/finance-compliance-review/SKILL.md?raw";
+import financeChecklistYaml from "../../packs/finance-compliance-pack/finance-compliance-review/checklist.yaml?raw";
+import financeSampleMd from "../../samples/finance-compliance.md?raw";
+
 import publicPackYaml from "../../packs/public-materials-pack/pack.yaml?raw";
 import publicSkillMd from "../../packs/public-materials-pack/public-disclosure-review/SKILL.md?raw";
 import publicChecklistYaml from "../../packs/public-materials-pack/public-disclosure-review/checklist.yaml?raw";
@@ -16,6 +21,7 @@ import { parseLoadedPack, sortPacks } from "./packParser";
 import type { LoadedPack } from "./types";
 
 const SAMPLES: Record<string, string> = {
+  "samples/finance-compliance.md": financeSampleMd,
   "samples/public-materials.md": publicSampleMd,
   "samples/ai-product-compliance.md": aiSampleMd,
 };
@@ -25,6 +31,20 @@ let cachedPacks: LoadedPack[] | null = null;
 export function loadBundledPacks(): LoadedPack[] {
   if (cachedPacks) return cachedPacks;
   const packs = [
+    parseLoadedPack({
+      folder: "finance-compliance-pack",
+      directory: "packs/finance-compliance-pack",
+      packYaml: financePackYaml,
+      workflowDirs: ["finance-compliance-review"],
+      workflowId: "finance-compliance-review",
+      skillMd: financeSkillMd,
+      checklistYaml: financeChecklistYaml,
+      resolveSample: (p) => {
+        const text = SAMPLES[p];
+        if (!text) throw new Error(`找不到样本：${p}`);
+        return text;
+      },
+    }),
     parseLoadedPack({
       folder: "public-materials-pack",
       directory: "packs/public-materials-pack",

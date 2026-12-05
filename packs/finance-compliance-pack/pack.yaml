@@ -1,0 +1,16 @@
+$schema: "https://raw.githubusercontent.com/open-legal-products/mike-workflows/main/workflow-schema/pack.schema.yaml"
+id: "finance-compliance"
+title: "金融资管宣传与推介审查"
+description: "1 号官方样板间：基于虚构资管机构推介材料，排查保本承诺、选择性历史业绩、合格投资者门槛缺失、不当兜底与自填条号。"
+publisher:
+  name: "1152405245hwc-coder"
+  url: "https://github.com/1152405245hwc-coder"
+license: "MIT"
+version: "0.9.0"
+practice: "金融资管合规"
+jurisdiction: "CN"
+workflows:
+  - "finance-compliance-review"
+required_connectors:
+  - "zhihu-search"
+  - "zhihu-zhida"

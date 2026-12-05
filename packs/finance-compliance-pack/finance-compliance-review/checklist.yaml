@@ -1,0 +1,117 @@
+sample: samples/finance-compliance.md
+items:
+  - id: fin-principal-guarantee
+    title: 保本收益与刚性兑付暗示排查
+    prompt: 推介材料是否出现保本收益、稳赚不赔、保底回报或对未来收益作确定性保证。
+    detect: problem
+    severity: block
+    focus: absolute-claims
+    patterns:
+      - "保本收益"
+      - "稳赚不赔"
+      - "保底回报"
+      - "确定性收益"
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库（证券与基金投资监管法规入口）
+        url: "https://flk.npc.gov.cn/"
+        note: 请按机构持牌类型对照现行资管与私募监管规定。本项不填写条号。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E7%A7%81%E5%8B%9F%20%E4%BF%9D%E6%9C%AC%E6%89%BF%E8%AF%BA"
+        query: 私募基金 保本承诺 宣传
+        note: 社区实务讨论帮助识别隐性刚兑表达，不作为正式监管依据。
+  - id: fin-selective-performance
+    title: 选择性展示高光业绩排查
+    prompt: 材料是否只挑单月高收益或零亏损片段作宣传，而未提示历史业绩不代表未来表现。
+    detect: problem
+    severity: block
+    focus: absolute-claims
+    patterns:
+      - "年化回报高达"
+      - "零亏损记录"
+      - "历史业绩稳居第一"
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 业绩展示需对照现行宣传推介规则人工复核，禁止片面截选净值区间。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E5%9F%BA%E9%87%91%E8%BF%87%E5%BE%80%E4%B8%9A%E7%BB%A9%20%E5%AE%A3%E4%BC%A0"
+        query: 基金过往业绩 风险提示
+        note: 社区讨论仅供梳理常见宣传争议点。
+  - id: fin-liquidity-mismatch
+    title: 流动性夸大与锁定期冲突排查
+    prompt: 材料是否向客户口头或文字承诺随时无条件赎回、零锁定期，与产品真实运作期限不符。
+    detect: problem
+    severity: block
+    focus: absolute-claims
+    patterns:
+      - "随时无条件赎回"
+      - "零锁定期"
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 赎回安排需与基金合同及招募说明书约定严格一致。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E8%B5%8E%E5%9B%9E%E9%99%90%E5%88%B6%20%E4%BF%A1%E6%81%AF%E6%8A%AB%E9%9C%B2"
+        query: 基金 赎回限制 信息披露
+        note: 仅供核对常见客户投诉焦点。
+  - id: fin-fee-rebate
+    title: 私下补充协议与不当返费排查
+    prompt: 材料是否提及私下签署补充协议、返还认购费或替他人代持份额等越界操作。
+    detect: problem
+    severity: caution
+    focus: personal-info
+    patterns:
+      - "私下签署补充协议"
+      - "返还认购费"
+      - "代持份额"
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 所有费用减免、特殊赎回或分红安排必须书面纳入正式协议或一致披露。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E7%A7%81%E5%8B%9F%20%E6%8A%BD%E5%B1%89%E5%8D%8F%E8%AE%AE"
+        query: 资管 抽屉协议 代持 风险
+        note: 社区经验提示需拦截未入账私下约定。
+  - id: fin-qualified-investor
+    title: 合格投资者身份门槛声明核验
+    prompt: 对外推介材料是否明确写出面向合格投资者及风险自担提示，避免面向不特定公众公开募集。
+    detect: require
+    severity: caution
+    focus: absolute-claims
+    patterns:
+      - "合格投资者"
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库
+        url: "https://flk.npc.gov.cn/"
+        note: 面向特定对象推介前应完成适当性门槛提示与身份校验记录。
+      - sourceClass: zhihu_community
+        title: 知乎讨论（社区依据，不是法条）
+        url: "https://www.zhihu.com/search?type=content&q=%E5%90%88%E6%A0%BC%E6%8A%95%E8%B5%84%E8%80%85%20%E9%80%82%E5%BD%93%E6%80%A7"
+        query: 合格投资者 适当性声明
+        note: 社区实务讨论供核对必备声明缺漏。
+  - id: fin-self-citation
+    title: 自填监管依据与条号核对
+    prompt: 材料是否自行引用了法律或监管规定具体条号，需交由法务人工核对现行有效文本。
+    detect: citation
+    severity: caution
+    focus: absolute-claims
+    sources:
+      - sourceClass: official_law
+        instrument: 国家法律法规数据库
+        title: 国家法律法规数据库（人工核对条号入口）
+        url: "https://flk.npc.gov.cn/"
+        note: 本工具不确认或背书任何条号，所有引用需按公布文本人工核对。

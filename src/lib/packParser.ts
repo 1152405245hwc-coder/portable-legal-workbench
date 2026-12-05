@@ -5,6 +5,7 @@ import { firstHeading } from "./text";
 import type { LoadedPack, SampleDoc } from "./types";
 
 export const DISPLAY_ORDER = [
+  "finance-compliance",
   "public-materials",
   "ai-product-compliance",
   "medicine-claims",

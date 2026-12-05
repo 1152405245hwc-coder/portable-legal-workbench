@@ -17,7 +17,16 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Toaster, toast } from "sonner";
-import heroSeedImg from "../assets/hero-seed.webp";
+import {
+  buildPackFromCompiledDraft,
+  compilePolicyDocuments,
+  DEMO_POLICY_LIVE_ECOMMERCE,
+  DEMO_POLICY_SAAS_NDA,
+  draftToTreeSelection,
+  PILLAR_LABEL_ZH,
+  type CompiledPlaybookDraft,
+  type PolicyDocumentInput,
+} from "../lib/docCompiler";
 import { buildHighlightedSegments, guidanceFor } from "../lib/guidance";
 import { buildSeedBlueprint, renderSeedYaml, type SeedBlueprint } from "../lib/seed";
 import {
@@ -40,13 +49,14 @@ import {
   type ZhihuRuntimeConfig,
 } from "../lib/types";
 import { getBridge, type WorkbenchBridge } from "./bridge";
+import { HeroBloomingFlower } from "./HeroBloomingFlower";
 import { LivingSeedTree } from "./LivingSeedTree";
 import { Badge, Button, EASE_OUT_EXPO, SlideOverSheet, cn, type BadgeTone } from "./primitives";
 
 type ViewKey = "landing" | "review" | "onboarding" | "blueprint";
 
-const STORAGE_KEY = "plw.workspace.v8";
-const CUSTOM_PACK_STORAGE_KEY = "plw.customPack.v8";
+const STORAGE_KEY = "plw.workspace.v9";
+const CUSTOM_PACK_STORAGE_KEY = "plw.customPack.v9";
 const ZHIHU_STORAGE_KEY = "plw.zhihu.v1";
 
 const WORKBENCH_NAV: Array<{
@@ -55,11 +65,12 @@ const WORKBENCH_NAV: Array<{
   icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string }>;
 }> = [
   { key: "review", label: "审查工作台", icon: FileSearch },
-  { key: "onboarding", label: "长出专属工作流", icon: Sprout },
+  { key: "onboarding", label: "投入文档配新台", icon: Sprout },
   { key: "blueprint", label: "规则包与连接器", icon: Layers },
 ];
 
 const PACK_TITLE_ZH: Record<string, string> = {
+  "finance-compliance": "金融资管宣传与推介审查",
   "public-materials": "对外材料合规审查",
   "ai-product-compliance": "AI 产品合规审查",
   "medicine-claims": "医药宣称清单预览",
@@ -96,7 +107,7 @@ export function App() {
   const [customPack, setCustomPack] = useState<LoadedPack | null>(() => readCustomPack());
   const [zhihuConfig, setZhihuConfig] = useState<ZhihuRuntimeConfig | null>(() => readZhihuConfig());
   const [hasEnvSecret, setHasEnvSecret] = useState(false);
-  const [packId, setPackId] = useState("public-materials");
+  const [packId, setPackId] = useState("finance-compliance");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<WorkStatus | "open">("open");
@@ -116,7 +127,7 @@ export function App() {
   useEffect(() => {
     const stored = readWorkspace();
     setWorkspace(stored);
-    const initial = stored?.activePackId ?? "public-materials";
+    const initial = stored?.activePackId ?? "finance-compliance";
     setPackId(initial);
     void bridge.envStatus?.().then((res) => setHasEnvSecret(Boolean(res?.hasEnvSecret)));
     void runReview(bridge, initial, stored, null, zhihuConfig, customPack);
@@ -166,10 +177,16 @@ export function App() {
   async function applyTreePack(nextPack: LoadedPack, selection: TreeSelection) {
     const companyLabel = selection.companyName.trim() || "我的公司";
     const nextWs: WorkspaceConfig = {
-      version: "0.8.0",
+      version: "0.9.0",
       activePackId: nextPack.id,
       engine: "full",
-      enabledPackIds: ["public-materials", "ai-product-compliance", "medicine-claims", nextPack.id],
+      enabledPackIds: [
+        "finance-compliance",
+        "public-materials",
+        "ai-product-compliance",
+        "medicine-claims",
+        nextPack.id,
+      ],
       previewPackId: "medicine-claims",
       jurisdiction: "CN",
       jurisdictionNote: null,
@@ -604,19 +621,19 @@ function LandingPage({
 }) {
   const quickDoors = [
     {
+      id: "finance-compliance",
+      title: "金融资管强监管（1 号样板）",
+      hint: "看看「清源资管示例」保本、返费与代持等深水红线",
+    },
+    {
       id: "public-materials",
       title: "对外宣传排雷",
       hint: "看看「星河示意」哪里写得太满",
     },
     {
-      id: "ai-product-compliance",
-      title: "产品上线自查",
-      hint: "看看「岚镜助手」漏了哪些边界",
-    },
-    {
-      id: "medicine-claims",
-      title: "换个行业试试",
-      hint: "切换医药清单，看如何只改规则不重搭",
+      id: "__onboarding__",
+      title: "投入企业文档 · 自动编译",
+      hint: "拖入电商直播或 SaaS 采购制度，20 秒长出专属台",
     },
   ];
 
@@ -645,8 +662,8 @@ function LandingPage({
         </button>
       </header>
 
-      {/* Airy Claude-Style Hero: Generous Space + Bespoke Editorial Art */}
-      <main className="flex flex-1 flex-col justify-center py-10 sm:py-14">
+      {/* Airy Hero: Generous Space + Living Blooming Flower Animation */}
+      <main className="flex flex-1 flex-col justify-center py-8 sm:py-12">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -655,13 +672,13 @@ function LandingPage({
             className="lg:col-span-6"
           >
             <h1 className="font-serif text-[32px] sm:text-[42px] font-semibold leading-[1.22] tracking-[-0.02em] text-[#1C1915]">
-              一粒种子，
+              一份旧制度，
               <br />
               长出每家公司的法务台
             </h1>
 
             <p className="mt-5 max-w-[440px] text-[15.5px] leading-[1.75] text-[#574F45]">
-              换个行业或客户，不必把工作台推倒重搭。挑一个样例点进来看，或者花半分钟配一套适合你们团队的规则。
+              通用审查底座扛得住金融强监管，换新公司也不必推倒重搭。投入几份内部制度或红线范本，工作台自己长出专属规则。
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -669,9 +686,9 @@ function LandingPage({
                 variant="primary"
                 size="md"
                 className="h-11 px-5 text-[14px]"
-                onClick={() => onPickScenario("public-materials")}
+                onClick={() => onPickScenario("finance-compliance")}
               >
-                挑个样例看看
+                看 1 号金融样板
                 <ArrowRight size={15} strokeWidth={1.7} />
               </Button>
               <Button
@@ -681,7 +698,7 @@ function LandingPage({
                 onClick={onStartOnboarding}
               >
                 <Sprout size={15} strokeWidth={1.6} />
-                为公司配一套
+                投入文档配新台
               </Button>
             </div>
           </motion.div>
@@ -692,13 +709,7 @@ function LandingPage({
             transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
             className="lg:col-span-6 flex justify-center"
           >
-            <motion.img
-              src={heroSeedImg}
-              alt="可平移法务台种子生长插画"
-              animate={{ y: [0, -5, 0] }}
-              transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
-              className="w-full max-w-[460px] select-none mix-blend-multiply"
-            />
+            <HeroBloomingFlower />
           </motion.div>
         </div>
 
@@ -707,20 +718,24 @@ function LandingPage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, delay: 0.08, ease: EASE_OUT_EXPO }}
-          className="mt-14 sm:mt-16"
+          className="mt-12 sm:mt-14"
         >
           <div className="mb-3.5 text-xs font-medium text-[#8C8275]">
-            点进一个场景，慢慢看它如何工作
+            点进一个场景，看底座如何平移适配
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {quickDoors.map((door) => {
-              const exists = packs.some((p) => p.id === door.id) || door.id === "public-materials";
+              const isOnboardingDoor = door.id === "__onboarding__";
+              const exists =
+                isOnboardingDoor ||
+                packs.some((p) => p.id === door.id) ||
+                door.id === "finance-compliance";
               return (
                 <button
                   key={door.id}
                   type="button"
                   disabled={!exists}
-                  onClick={() => onPickScenario(door.id)}
+                  onClick={() => (isOnboardingDoor ? onStartOnboarding() : onPickScenario(door.id))}
                   className="group flex flex-col justify-between rounded-xl border border-[#E6DFD3] bg-[#FFFDF9]/85 p-5 text-left transition-all duration-150 hover:border-[#8D2F2A]/50 hover:bg-[#FFFDF9] hover:-translate-y-0.5 cursor-pointer"
                 >
                   <div>
@@ -1177,8 +1192,17 @@ function TreeBuilderOnboardingView({
   onBuild: (pack: LoadedPack, selection: TreeSelection) => void;
   onExportSeed: (bp: SeedBlueprint) => void;
 }) {
+  const [builderTab, setBuilderTab] = useState<"doc-compile" | "tree-manual">("doc-compile");
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [companyName, setCompanyName] = useState(initialCompany);
+
+  // Document reverse-engineering compiler state
+  const [docInputText, setDocInputText] = useState("");
+  const [uploadedDocs, setUploadedDocs] = useState<PolicyDocumentInput[]>([]);
+  const [compiledDraft, setCompiledDraft] = useState<CompiledPlaybookDraft | null>(null);
+  const docFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Manual 3-pillar state
   const [regBranch, setRegBranch] = useState<RegBranch>("finance");
   const [judicialBranches, setJudicialBranches] = useState<JudicialBranch[]>([
     "external-comm",
@@ -1202,14 +1226,38 @@ function TreeBuilderOnboardingView({
 
   const composedPack = useMemo(() => composeCompanyPack(selection), [selection]);
 
+  const compiledTreeSelection = useMemo(() => {
+    if (!compiledDraft) {
+      return {
+        companyName: companyName || "待接入公司",
+        regBranch: "general" as RegBranch,
+        judicialBranches: ["external-comm" as JudicialBranch],
+        crossBorder: "domestic" as CrossBorderBranch,
+        customForbidden: [],
+        customRequired: [],
+      };
+    }
+    return draftToTreeSelection(compiledDraft);
+  }, [compiledDraft, companyName]);
+
+  const activeTreeSelection =
+    builderTab === "doc-compile" ? compiledTreeSelection : selection;
+  const activeRuleCount =
+    builderTab === "doc-compile"
+      ? compiledDraft
+        ? compiledDraft.rules.filter((r) => r.enabled).length
+        : 0
+      : composedPack.checklist.items.length;
+
   const previewBlueprint = useMemo(
     () =>
       buildSeedBlueprint(
         {
-          version: "0.8.0",
+          version: "0.9.0",
           activePackId: composedPack.id,
           engine: "full",
           enabledPackIds: [
+            "finance-compliance",
             "public-materials",
             "ai-product-compliance",
             "medicine-claims",
@@ -1219,10 +1267,10 @@ function TreeBuilderOnboardingView({
           jurisdiction: "CN",
           jurisdictionNote: null,
           audience: "public",
-          audienceNote: `${companyName.trim() || "我的公司"} · 定制工作流`,
+          audienceNote: `${(builderTab === "doc-compile" ? compiledDraft?.companyName : companyName) || "我的公司"} · 定制工作流`,
           materialNote: null,
-          roleLabel: companyName.trim() || "我的公司",
-          taskLabel: composedPack.summary.practice,
+          roleLabel: (builderTab === "doc-compile" ? compiledDraft?.companyName : companyName) || "我的公司",
+          taskLabel: compiledDraft?.summaryLine ?? composedPack.summary.practice,
           outputLabel: "风险意见底稿",
           displayPreference: "open",
           riskFocus: "absolute-claims",
@@ -1235,10 +1283,91 @@ function TreeBuilderOnboardingView({
         },
         composedPack.id,
         "fixture",
-        companyName.trim() || "我的公司",
+        (builderTab === "doc-compile" ? compiledDraft?.companyName : companyName) || "我的公司",
       ),
-    [composedPack, companyName],
+    [composedPack, companyName, compiledDraft, builderTab],
   );
+
+  function loadDemoPolicy(preset: typeof DEMO_POLICY_LIVE_ECOMMERCE) {
+    setCompanyName(preset.companyName);
+    setUploadedDocs(preset.docs);
+    setDocInputText(preset.docs.map((d) => d.content).join("\n\n"));
+    const draft = compilePolicyDocuments(preset.docs, preset.companyName);
+    setCompiledDraft(draft);
+    toast.success(`已从「${preset.companyName}」逆向抽取 ${draft.rules.length} 条规则卡`);
+  }
+
+  async function handlePolicyFileUpload(e: ChangeEvent<HTMLInputElement>) {
+    const fileList = Array.from(e.target.files ?? []);
+    if (fileList.length === 0) return;
+    const nextDocs: PolicyDocumentInput[] = [];
+    for (const file of fileList.slice(0, 5)) {
+      const content = await file.text();
+      if (content.trim()) {
+        nextDocs.push({ name: file.name, content });
+      }
+    }
+    e.target.value = "";
+    if (nextDocs.length === 0) {
+      toast.error("所选文件为空，请上传包含文本的 .txt 或 .md 文件");
+      return;
+    }
+    setUploadedDocs(nextDocs);
+    setDocInputText(nextDocs.map((d) => d.content).join("\n\n"));
+    const draft = compilePolicyDocuments(nextDocs, companyName);
+    setCompanyName(draft.companyName);
+    setCompiledDraft(draft);
+    toast.success(`已读取 ${nextDocs.length} 份文件并拆出 ${draft.rules.length} 条规则卡`);
+  }
+
+  function handleCompilePastedDoc() {
+    const trimmed = docInputText.trim();
+    if (!trimmed) {
+      toast.error("请先粘贴制度片段、上传文件，或直接点击上方示例文档");
+      return;
+    }
+    const docsToCompile =
+      uploadedDocs.length > 0 && uploadedDocs.map((d) => d.content).join("\n\n") === trimmed
+        ? uploadedDocs
+        : [{ name: "粘贴导入的企业制度文本.txt", content: trimmed }];
+    const draft = compilePolicyDocuments(docsToCompile, companyName);
+    setCompiledDraft(draft);
+    toast.success(`已编译 ${draft.rules.length} 条可执行规则卡`);
+  }
+
+  function toggleCompiledRule(ruleId: string) {
+    setCompiledDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rules: prev.rules.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r)),
+      };
+    });
+  }
+
+  function toggleCompiledSeverity(ruleId: string) {
+    setCompiledDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        rules: prev.rules.map((r) =>
+          r.id === ruleId && r.detect === "problem"
+            ? { ...r, severity: r.severity === "block" ? "caution" : "block" }
+            : r,
+        ),
+      };
+    });
+  }
+
+  function hotLoadCompiledDraft() {
+    if (!compiledDraft) return;
+    try {
+      const pack = buildPackFromCompiledDraft(compiledDraft);
+      onBuild(pack, draftToTreeSelection(compiledDraft));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "热加载失败");
+    }
+  }
 
   function toggleJudicial(branch: JudicialBranch) {
     setJudicialBranches((prev) => {
@@ -1254,26 +1383,255 @@ function TreeBuilderOnboardingView({
   }
 
   return (
-    <div className="mx-auto max-w-[1040px] py-4 sm:py-6">
-      <div className="mb-6 flex items-center justify-between text-xs text-[#8C8275]">
-        <span>第 {step} 步 · 共 4 步 · 因地制宜长出工作流</span>
-        <div className="flex gap-1.5">
-          {[1, 2, 3, 4].map((n) => (
-            <span
-              key={n}
-              className={cn(
-                "h-1.5 w-8 rounded-full transition-colors",
-                step >= n ? "bg-[#8D2F2A]" : "bg-[#E5DDD0]",
-              )}
-            />
-          ))}
+    <div className="mx-auto max-w-[1060px] py-3 sm:py-5">
+      {/* Mode Switcher */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E0D3] pb-4">
+        <div className="inline-flex rounded-xl border border-[#E5DDD0] bg-[#F4EFE6] p-1">
+          <button
+            type="button"
+            onClick={() => setBuilderTab("doc-compile")}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              builderTab === "doc-compile"
+                ? "bg-[#FFFDF9] text-[#8D2F2A] shadow-xs"
+                : "text-[#6E655A] hover:text-[#1C1915]",
+            )}
+          >
+            投入公司文档 · 自动逆向编译（推荐）
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuilderTab("tree-manual")}
+            className={cn(
+              "rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              builderTab === "tree-manual"
+                ? "bg-[#FFFDF9] text-[#8D2F2A] shadow-xs"
+                : "text-[#6E655A] hover:text-[#1C1915]",
+            )}
+          >
+            按三支柱手动组装
+          </button>
         </div>
+
+        <span className="text-xs text-[#8C8275]">
+          {builderTab === "doc-compile"
+            ? "引擎与规则解耦 · 零代码热加载成新工作台"
+            : `第 ${step} 步 · 共 4 步`}
+        </span>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.08fr_0.92fr]">
+      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1.12fr_0.88fr]">
         <div>
-          <AnimatePresence mode="wait">
-            {step === 1 ? (
+          {builderTab === "doc-compile" ? (
+            <div className="space-y-5">
+              <div>
+                <h1 className="font-serif text-[25px] font-semibold text-[#1C1915]">
+                  投入内部制度或范本，自动长出规则卡
+                </h1>
+                <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#6E655A]">
+                  不用手绘连线，也不用写代码：丢进过往合规清单、合同批注或违禁词表，系统立即拆成可勾选规则卡并热加载。
+                </p>
+              </div>
+
+              {/* Zero-friction live pitch presets */}
+              <div className="rounded-xl border border-[#E5DDD0] bg-[#FFFDF9] p-4">
+                <div className="text-xs font-medium text-[#766D62]">
+                  没有现成文档？点击一套跨行业企业资料现场试试：
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => loadDemoPolicy(DEMO_POLICY_LIVE_ECOMMERCE)}
+                    className="rounded-lg border border-[#8D2F2A]/35 bg-[#FDF8F6] px-3.5 py-2 text-xs font-semibold text-[#8D2F2A] hover:bg-[#F9ECEA] transition-colors cursor-pointer"
+                  >
+                    + 电商直播带货违禁词红线
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => loadDemoPolicy(DEMO_POLICY_SAAS_NDA)}
+                    className="rounded-lg border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 py-2 text-xs font-medium text-[#4A433A] hover:border-[#8D2F2A]/45 hover:text-[#1C1915] transition-colors cursor-pointer"
+                  >
+                    + SaaS 标准采购与 NDA 政策
+                  </button>
+                  <input
+                    ref={docFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".txt,.md,.markdown"
+                    className="hidden"
+                    onChange={(e) => void handlePolicyFileUpload(e)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => docFileInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2 text-xs font-medium text-[#4A433A] hover:border-[#8D2F2A] hover:text-[#8D2F2A] transition-colors cursor-pointer"
+                  >
+                    <Upload size={13} strokeWidth={1.6} />
+                    上传 .txt / .md（最多 5 份）
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+                <div>
+                  <label className="block text-xs font-medium text-[#766D62]" htmlFor="doc-co">
+                    新企业或团队名称（选填，也可从文档标题自动识别）
+                  </label>
+                  <input
+                    id="doc-co"
+                    className="mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2 text-[13.5px] text-[#1C1915]"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="例如：星云严选直播电商"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <Button variant="secondary" size="md" onClick={handleCompilePastedDoc}>
+                    <Sprout size={14} strokeWidth={1.6} />
+                    解析下方文本
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#766D62]" htmlFor="doc-paste">
+                  文档内容预览（支持直接修改或粘贴公司规则原文）
+                </label>
+                <textarea
+                  id="doc-paste"
+                  rows={5}
+                  className="mt-1.5 w-full rounded-xl border border-[#CFC4B2] bg-[#FFFDF9] px-3.5 py-2.5 text-[13px] leading-relaxed text-[#1C1915]"
+                  value={docInputText}
+                  onChange={(e) => setDocInputText(e.target.value)}
+                  placeholder="直接粘贴公司内部《广告红线规范》《合同审阅要点》或《外发审批要求》，支持多条规则并点击「解析下方文本」..."
+                />
+              </div>
+
+              {/* Extracted Editable Rule Cards */}
+              {compiledDraft ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                  className="rounded-2xl border border-[#E5DDD0] bg-[#FFFDF9] p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E0D3] pb-3">
+                    <div>
+                      <div className="font-serif text-[16px] font-semibold text-[#1C1915]">
+                        已编译「{compiledDraft.companyName}」规则卡片
+                      </div>
+                      <div className="mt-0.5 text-xs text-[#766D62]">
+                        {compiledDraft.summaryLine} · 可随时勾选启用或调整拦截级别
+                      </div>
+                    </div>
+                    <Badge tone="seal">
+                      启用 {compiledDraft.rules.filter((r) => r.enabled).length} / {compiledDraft.rules.length}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3 max-h-[300px] space-y-2.5 overflow-y-auto pr-1">
+                    {compiledDraft.rules.map((rule) => (
+                      <div
+                        key={rule.id}
+                        className={cn(
+                          "rounded-xl border px-3.5 py-2.5 transition-colors",
+                          rule.enabled
+                            ? "border-[#E5DDD0] bg-[#FAF7F2]/65"
+                            : "border-[#EDE6DA] bg-[#FAF7F2]/25 opacity-55",
+                        )}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex items-center gap-2 text-[13.5px] font-semibold text-[#1C1915] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={rule.enabled}
+                              onChange={() => toggleCompiledRule(rule.id)}
+                              className="accent-[#8D2F2A]"
+                            />
+                            {rule.title}
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone="neutral">{PILLAR_LABEL_ZH[rule.pillar]}</Badge>
+                            {rule.detect === "problem" ? (
+                              <button
+                                type="button"
+                                onClick={() => toggleCompiledSeverity(rule.id)}
+                                className="cursor-pointer"
+                                title="点击切换阻断 / 注意级别"
+                              >
+                                <Badge tone={rule.severity === "block" ? "danger" : "warning"}>
+                                  {rule.severity === "block" ? "阻断" : "注意"}
+                                </Badge>
+                              </button>
+                            ) : (
+                              <Badge tone={rule.detect === "require" ? "warning" : "unverified"}>
+                                {rule.detect === "require" ? "必备项" : "人工闸门"}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                        <p className="mt-1 text-xs text-[#6E655A]">{rule.prompt}</p>
+                        {rule.patterns.length > 0 ? (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {rule.patterns.map((pat) => (
+                              <span
+                                key={pat}
+                                className="rounded bg-[#EAE2D3] px-1.5 py-0.5 text-[11px] text-[#4A433A]"
+                              >
+                                {pat}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E8E0D3] pt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setCompiledDraft(null);
+                        setUploadedDocs([]);
+                        setDocInputText("");
+                      }}
+                    >
+                      清空重来
+                    </Button>
+                    <div className="flex flex-wrap gap-2.5">
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={() => onExportSeed(previewBlueprint)}
+                      >
+                        <Download size={15} strokeWidth={1.6} />
+                        导出配置
+                      </Button>
+                      <Button variant="primary" size="md" onClick={hotLoadCompiledDraft}>
+                        <CheckCircle2 size={15} strokeWidth={1.7} />
+                        热加载并立即试审
+                      </Button>
+                    </div>
+                  </div>
+                </motion.div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div className="mb-5 flex gap-1.5">
+                {[1, 2, 3, 4].map((n) => (
+                  <span
+                    key={n}
+                    className={cn(
+                      "h-1.5 w-10 rounded-full transition-colors",
+                      step >= n ? "bg-[#8D2F2A]" : "bg-[#E5DDD0]",
+                    )}
+                  />
+                ))}
+              </div>
+              <AnimatePresence mode="wait">
+                {step === 1 ? (
               <motion.div
                 key="tree-step-1"
                 initial={{ opacity: 0, x: 8 }}
@@ -1515,13 +1873,15 @@ function TreeBuilderOnboardingView({
               </motion.div>
             ) : null}
           </AnimatePresence>
+            </>
+          )}
         </div>
 
         <div className="lg:sticky lg:top-6">
           <LivingSeedTree
-            step={step}
-            selection={selection}
-            ruleCount={composedPack.checklist.items.length}
+            step={builderTab === "doc-compile" ? (compiledDraft ? 4 : 1) : step}
+            selection={activeTreeSelection}
+            ruleCount={activeRuleCount}
           />
         </div>
       </div>
