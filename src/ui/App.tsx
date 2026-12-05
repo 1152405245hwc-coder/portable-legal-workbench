@@ -1,25 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentType } from "react";
 import {
   ArrowUpRight,
+  CheckCircle2,
   Download,
   FileSearch,
   FileText,
   Layers,
-  LayoutDashboard,
   PlugZap,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Sprout,
   Upload,
+  X,
 } from "lucide-react";
-import { answersFromSteps, buildWorkspace, GRILL_QUESTIONS } from "../lib/grill";
+import { answersFromSteps, buildWorkspace, type GrillAnswers } from "../lib/grill";
+import { buildHighlightedSegments, guidanceFor } from "../lib/guidance";
 import { buildSeedBlueprint, renderSeedYaml, type SeedBlueprint } from "../lib/seed";
 import {
   DEMO_DISCLAIMER,
+  MANUAL_REVIEW,
   STATUS_LABEL,
   type LoadedPack,
   type PackSummary,
+  type ReviewFinding,
   type ReviewResult,
+  type RiskFocus,
   type WorkCard,
   type WorkStatus,
   type WorkspaceConfig,
@@ -28,9 +34,9 @@ import {
 import { getBridge, type WorkbenchBridge } from "./bridge";
 import { Badge, Button, SlideOverSheet, type BadgeTone } from "./primitives";
 
-type ViewKey = "overview" | "review" | "packs" | "connectors";
+type ViewKey = "review" | "onboarding" | "blueprint";
 
-const STORAGE_KEY = "plw.workspace.v3";
+const STORAGE_KEY = "plw.workspace.v4";
 const ZHIHU_STORAGE_KEY = "plw.zhihu.v1";
 
 const NAV_ITEMS: Array<{
@@ -38,11 +44,17 @@ const NAV_ITEMS: Array<{
   label: string;
   icon: ComponentType<{ size?: number; strokeWidth?: number }>;
 }> = [
-  { key: "overview", label: "总览与种子矩阵", icon: LayoutDashboard },
-  { key: "review", label: "合规审查驾驶舱", icon: FileSearch },
-  { key: "packs", label: "工作流包结构", icon: Layers },
-  { key: "connectors", label: "依据连接器与契约", icon: PlugZap },
+  { key: "review", label: "审查工作台", icon: FileSearch },
+  { key: "onboarding", label: "30 秒公司接入", icon: Sprout },
+  { key: "blueprint", label: "接入包与连接器", icon: Layers },
 ];
+
+const SCENARIO_HINTS: Record<string, string> = {
+  "public-materials": "演示场景：检查对外宣传稿里的「全网第一」「绝对安全」「自填条号」等常见坑，零法律基础也能看懂。",
+  "ai-product-compliance": "演示场景：检查 AI 产品说明里的「替代律师」「默认读剪贴板」「不做生成标识」等红线。",
+  "medicine-claims": "跨行业预览：展示切换医药行业时同一工作台如何只挂载预览清单，明确不越界跑引擎。",
+  "auto-compliance-preview": "跨行业预览：根据接入问诊动态生成的智能汽车宣传合规预览清单。",
+};
 
 function badgeToneFor(status: WorkStatus): BadgeTone {
   if (status === "block") return "danger";
@@ -55,7 +67,7 @@ export function App() {
   const bridge = useMemo(() => getBridge(), []);
   const allPackDetails = useMemo(() => bridge.inspectPacks(), [bridge]);
 
-  const [view, setView] = useState<ViewKey>("overview");
+  const [view, setView] = useState<ViewKey>("review");
   const [packs, setPacks] = useState<PackSummary[]>([]);
   const [review, setReview] = useState<ReviewResult | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
@@ -66,8 +78,9 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [filter, setFilter] = useState<WorkStatus | "open">("open");
+  const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
+  const [showGuide, setShowGuide] = useState(true);
 
-  const [grillOpen, setGrillOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [connectorOpen, setConnectorOpen] = useState(false);
   const [detailCard, setDetailCard] = useState<WorkCard | null>(null);
@@ -116,6 +129,8 @@ export function App() {
       });
       setPacks(payload.packs);
       setReview(payload.review);
+      const firstOpen = payload.review.cards.find((c) => c.status !== "pass")?.id ?? null;
+      setSelectedFindingId(firstOpen);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "审查包读取失败");
     } finally {
@@ -134,11 +149,10 @@ export function App() {
     setWorkspace(config);
     if (companyLabel.trim()) setSoilName(companyLabel.trim());
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-    setGrillOpen(false);
     setFilter("open");
     setPackId(config.activePackId);
     setView("review");
-    showToast(`种子已按「${companyLabel || config.roleLabel}」适配并挂载工作区`);
+    showToast(`已为你生成「${companyLabel || config.roleLabel}」专属工作台`);
     await runReview(
       bridge,
       config.activePackId,
@@ -177,16 +191,16 @@ export function App() {
     [workspace, packId, review?.connector.mode, soilName],
   );
 
-  async function exportSeedYaml() {
-    const content = renderSeedYaml(blueprint);
+  async function exportSeedYaml(targetBlueprint: SeedBlueprint = blueprint) {
+    const content = renderSeedYaml(targetBlueprint);
     const result = await bridge.saveText({
-      title: "导出 FDE 土壤适配种子配置",
+      title: "导出公司接入种子包 (fde-seed.yaml)",
       filename: "fde-seed.yaml",
       content,
       mime: "text/yaml;charset=utf-8",
     });
     if (result.saved) {
-      showToast(result.path ? `已导出 ${result.path}` : "已导出 fde-seed.yaml");
+      showToast(result.path ? `已导出 ${result.path}` : "已导出公司接入包 fde-seed.yaml");
     }
   }
 
@@ -195,7 +209,7 @@ export function App() {
     setCustomByPack(next);
     setEditorOpen(false);
     setView("review");
-    showToast("已对自定义输入文本运行规则引擎");
+    showToast("已对粘贴/上传文本运行当前工作流包审查");
     await runReview(bridge, packId, workspace, { title, body }, zhihuConfig);
   }
 
@@ -204,7 +218,7 @@ export function App() {
     delete next[packId];
     setCustomByPack(next);
     setEditorOpen(false);
-    showToast("已恢复内置虚构样本");
+    showToast("已恢复内置演示样本");
     await runReview(bridge, packId, workspace, null, zhihuConfig);
   }
 
@@ -216,7 +230,7 @@ export function App() {
       window.localStorage.removeItem(ZHIHU_STORAGE_KEY);
     }
     setConnectorOpen(false);
-    showToast(next?.accessSecret?.trim() ? "已更新知乎连接器并重新拉取依据" : "已切回演示夹具模式");
+    showToast(next?.accessSecret?.trim() ? "已启用实时知乎检索与直答" : "已切回演示夹具模式");
     await runReview(bridge, packId, workspace, customByPack[packId] ?? null, next);
   }
 
@@ -227,7 +241,7 @@ export function App() {
 
   return (
     <div className="plw-shell">
-      {/* Linear-Style Light Rail */}
+      {/* T3-Inspired Minimal Light Rail */}
       <aside className="plw-rail">
         <div className="plw-rail-brand">
           <div className="plw-brand-mark">
@@ -243,9 +257,7 @@ export function App() {
             const badge =
               item.key === "review" && review?.mode === "full" && exceptionCount > 0
                 ? exceptionCount
-                : item.key === "packs" && packs.length > 0
-                  ? packs.length
-                  : null;
+                : null;
             return (
               <button
                 key={item.key}
@@ -258,13 +270,7 @@ export function App() {
                   <span>{item.label}</span>
                 </span>
                 {badge !== null ? (
-                  <span
-                    className={
-                      item.key === "review" && (review?.counts.block ?? 0) > 0
-                        ? "plw-nav-pill danger"
-                        : "plw-nav-pill"
-                    }
-                  >
+                  <span className={(review?.counts.block ?? 0) > 0 ? "plw-nav-pill danger" : "plw-nav-pill"}>
                     {badge}
                   </span>
                 ) : null}
@@ -272,7 +278,7 @@ export function App() {
             );
           })}
 
-          <div className="plw-nav-section-title">当前土壤挂载包</div>
+          <div className="plw-nav-section-title">快速切换行业包</div>
           {packs.map((pack) => (
             <button
               key={pack.id}
@@ -291,14 +297,28 @@ export function App() {
 
         <div className="plw-rail-foot">
           <div className="plw-rail-foot-row">
-            <span>依据连接器</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#111827", fontWeight: 500 }}>
+            <span>知乎依据连接器</span>
+            <button
+              type="button"
+              onClick={() => setConnectorOpen(true)}
+              style={{
+                border: 0,
+                background: "none",
+                padding: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                color: "#111827",
+                fontWeight: 500,
+                cursor: "pointer",
+              }}
+            >
               <span className={review?.connector.mode === "live" ? "plw-status-dot live" : "plw-status-dot"} />
-              {review?.connector.mode === "live" ? "知乎实时" : "演示夹具"}
-            </span>
+              {review?.connector.mode === "live" ? "实时接入" : "演示夹具"}
+            </button>
           </div>
           <div className="plw-rail-sub">
-            {bridge.shell === "desktop" ? "Electron 本机窗口" : "Web 静态体验模式"}
+            {bridge.shell === "desktop" ? "本机桌面窗口" : "Web 在线体验"} · {soilName.slice(0, 12)}
           </div>
         </div>
       </aside>
@@ -315,14 +335,12 @@ export function App() {
             </span>
           </div>
           <div className="plw-topbar-actions">
-            <Button size="sm" variant="primary" onClick={() => setGrillOpen(true)}>
-              <Sprout size={14} strokeWidth={1.7} />
-              播种问诊 (Grill Me)
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setEditorOpen(true)} disabled={review?.mode === "preview"}>
-              <Upload size={14} strokeWidth={1.6} />
-              粘贴材料
-            </Button>
+            {view !== "onboarding" ? (
+              <Button size="sm" variant="primary" onClick={() => setView("onboarding")}>
+                <Sprout size={14} strokeWidth={1.7} />
+                为公司定制工作台
+              </Button>
+            ) : null}
             <Button size="sm" variant="secondary" onClick={() => void saveMemo("doc")} disabled={!review || loading}>
               <Download size={14} strokeWidth={1.6} />
               导出 Word
@@ -333,6 +351,7 @@ export function App() {
             <Button
               size="sm"
               variant="ghost"
+              title="刷新"
               disabled={loading}
               onClick={() => void runReview(bridge, packId, workspace, customByPack[packId] ?? null, zhihuConfig)}
             >
@@ -345,50 +364,46 @@ export function App() {
           <div className="plw-container">
             {error ? <p className="plw-banner">{error}</p> : null}
 
-            {view === "overview" ? (
-              <OverviewView
-                blueprint={blueprint}
-                packs={packs}
-                packId={packId}
-                review={review}
-                onSelectPack={(id) => void choosePack(id, true)}
-                onOpenGrill={() => setGrillOpen(true)}
-                onExportSeed={() => void exportSeedYaml()}
-                onOpenConnectors={() => setView("connectors")}
-              />
-            ) : null}
-
             {view === "review" ? (
-              <ReviewView
+              <SplitReviewView
                 packs={packs}
                 packId={packId}
                 review={review}
                 loading={loading}
                 filter={filter}
                 setFilter={setFilter}
+                selectedFindingId={selectedFindingId}
+                setSelectedFindingId={setSelectedFindingId}
                 workspace={workspace}
                 hasCustomSample={Boolean(customByPack[packId])}
+                showGuide={showGuide}
+                onHideGuide={() => setShowGuide(false)}
                 onSelectPack={(id) => void choosePack(id, false)}
                 onOpenEditor={() => setEditorOpen(true)}
                 onResetCustom={() => void resetCustomSample()}
                 onInspectCard={setDetailCard}
+                onOpenOnboarding={() => setView("onboarding")}
                 onOpenUrl={(url) => void bridge.openExternal(url)}
               />
             ) : null}
 
-            {view === "packs" ? (
-              <PacksView
-                packDetails={allPackDetails}
-                activePackId={packId}
-                onActivatePack={(id) => void choosePack(id, true)}
+            {view === "onboarding" ? (
+              <GuidedOnboardingView
+                initialSoil={soilName}
+                connectorMode={review?.connector.mode ?? "fixture"}
+                onApply={(cfg, label) => void applyWorkspace(cfg, label)}
+                onExportSeed={(bp) => void exportSeedYaml(bp)}
               />
             ) : null}
 
-            {view === "connectors" ? (
-              <ConnectorsView
+            {view === "blueprint" ? (
+              <BlueprintAndConnectorsView
+                packDetails={allPackDetails}
+                activePackId={packId}
                 blueprint={blueprint}
                 review={review}
                 hasEnvSecret={hasEnvSecret}
+                onActivatePack={(id) => void choosePack(id, true)}
                 onOpenConfig={() => setConnectorOpen(true)}
                 onExportSeed={() => void exportSeedYaml()}
               />
@@ -396,14 +411,6 @@ export function App() {
           </div>
         </main>
       </div>
-
-      {/* Right Slide-Over Drawers */}
-      <GrillSheet
-        open={grillOpen}
-        onClose={() => setGrillOpen(false)}
-        initialSoil={soilName}
-        onApply={(config, companyLabel) => void applyWorkspace(config, companyLabel)}
-      />
 
       <MaterialEditorSheet
         open={editorOpen}
@@ -434,178 +441,24 @@ export function App() {
   );
 }
 
-function OverviewView({
-  blueprint,
-  packs,
-  packId,
-  review,
-  onSelectPack,
-  onOpenGrill,
-  onExportSeed,
-  onOpenConnectors,
-}: {
-  blueprint: SeedBlueprint;
-  packs: PackSummary[];
-  packId: string;
-  review: ReviewResult | null;
-  onSelectPack: (id: string) => void;
-  onOpenGrill: () => void;
-  onExportSeed: () => void;
-  onOpenConnectors: () => void;
-}) {
-  return (
-    <>
-      <div className="plw-section-head">
-        <div>
-          <h1>万能种子 · FDE 可平移法务底座</h1>
-          <p>
-            面向真实企业落地的元产品：同一套核心工作台通过「土壤问诊 → 工作流包挂载 → 外部知识连接器 → 人工复核闸门」适配不同公司场景。
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Button size="sm" variant="secondary" onClick={onExportSeed}>
-            <Download size={14} strokeWidth={1.6} />
-            导出 fde-seed.yaml
-          </Button>
-          <Button size="sm" variant="primary" onClick={onOpenGrill}>
-            <Sprout size={14} strokeWidth={1.6} />
-            新建公司土壤适配
-          </Button>
-        </div>
-      </div>
-
-      <div className="plw-grid-2">
-        <section className="plw-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h3 className="plw-panel-title">当前土壤画像</h3>
-            <Badge tone={blueprint.engineMode === "preview" ? "unverified" : "brand"}>
-              {blueprint.engineMode === "preview" ? "预览清单模式" : "完整规则引擎"}
-            </Badge>
-          </div>
-          <p className="plw-panel-sub">由 Grill Me 问诊或快速切换产生，决定挂载包、依据层与交付格式。</p>
-          <dl className="plw-dl">
-            <div className="plw-dl-row">
-              <dt>适配土壤</dt>
-              <dd>{blueprint.soilName}</dd>
-            </div>
-            <div className="plw-dl-row">
-              <dt>当前工作流包</dt>
-              <dd>{blueprint.activePackId}</dd>
-            </div>
-            <div className="plw-dl-row">
-              <dt>默认产出</dt>
-              <dd>{blueprint.workspace?.outputLabel ?? "风险意见底稿（Markdown / Word）"}</dd>
-            </div>
-            <div className="plw-dl-row">
-              <dt>不确定项闸门</dt>
-              <dd>{blueprint.workspace?.uncertaintyPolicy ?? "未完成自动核验，需人工复核"}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="plw-panel">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <h3 className="plw-panel-title">当前审查健康度</h3>
-            <Badge tone={review?.connector.mode === "live" ? "success" : "neutral"}>
-              {review?.connector.mode === "live" ? "知乎开放平台已接入" : "演示夹具"}
-            </Badge>
-          </div>
-          <p className="plw-panel-sub">点击任一工作流包即可在同一个驾驶舱中运行检查并查看例外。</p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-            {packs.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className={p.id === packId ? "plw-tab active" : "plw-tab"}
-                onClick={() => onSelectPack(p.id)}
-              >
-                {p.title} {p.engine === "preview" ? "· 预览" : ""}
-              </button>
-            ))}
-          </div>
-          {review?.mode === "full" ? (
-            <div style={{ display: "flex", gap: 12, marginTop: 16 }}>
-              <Badge tone="danger">阻断 {review.counts.block}</Badge>
-              <Badge tone="warning">注意 {review.counts.caution}</Badge>
-              <Badge tone="unverified">未核验 {review.counts.unverified}</Badge>
-              <Badge tone="success">通过 {review.counts.pass}</Badge>
-            </div>
-          ) : null}
-        </section>
-      </div>
-
-      <h3 style={{ margin: "24px 0 4px", fontSize: 15, fontWeight: 600 }}>
-        FDE 工程五槽位（Seed → Company Soil Adapter）
-      </h3>
-      <p className="plw-meta">
-        每家公司的业务流、制度与审批渠道不同；核心工作台只定义下面五个稳定契约槽位，对接时替换对应适配器即可生长出专属系统。
-      </p>
-
-      <table className="plw-slot-table">
-        <thead>
-          <tr>
-            <th style={{ width: 72 }}>层级</th>
-            <th style={{ width: 168 }}>槽位名称</th>
-            <th style={{ width: 92 }}>当前状态</th>
-            <th>演示绑定（当前可运行）</th>
-            <th>企业落地对接目标</th>
-          </tr>
-        </thead>
-        <tbody>
-          {blueprint.slots.map((slot) => (
-            <tr key={slot.id}>
-              <td>
-                <span className="plw-code">{slot.layer}</span>
-              </td>
-              <td>
-                <strong>{slot.name}</strong>
-              </td>
-              <td>
-                <Badge
-                  tone={
-                    slot.currentState === "live"
-                      ? "success"
-                      : slot.currentState === "preview"
-                        ? "unverified"
-                        : "brand"
-                  }
-                >
-                  {slot.currentState === "live"
-                    ? "实时接入"
-                    : slot.currentState === "preview"
-                      ? "预览态"
-                      : "已就绪"}
-                </Badge>
-              </td>
-              <td>{slot.currentBinding}</td>
-              <td className="plw-meta" style={{ fontSize: 12.5 }}>{slot.enterpriseTarget}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
-        <Button size="sm" variant="ghost" onClick={onOpenConnectors}>
-          查看连接器与接口契约 →
-        </Button>
-      </div>
-    </>
-  );
-}
-
-function ReviewView({
+function SplitReviewView({
   packs,
   packId,
   review,
   loading,
   filter,
   setFilter,
+  selectedFindingId,
+  setSelectedFindingId,
   workspace,
   hasCustomSample,
+  showGuide,
+  onHideGuide,
   onSelectPack,
   onOpenEditor,
   onResetCustom,
   onInspectCard,
+  onOpenOnboarding,
   onOpenUrl,
 }: {
   packs: PackSummary[];
@@ -614,23 +467,78 @@ function ReviewView({
   loading: boolean;
   filter: WorkStatus | "open";
   setFilter: (v: WorkStatus | "open") => void;
+  selectedFindingId: string | null;
+  setSelectedFindingId: (id: string | null) => void;
   workspace: WorkspaceConfig | null;
   hasCustomSample: boolean;
+  showGuide: boolean;
+  onHideGuide: () => void;
   onSelectPack: (id: string) => void;
   onOpenEditor: () => void;
   onResetCustom: () => void;
   onInspectCard: (card: WorkCard) => void;
+  onOpenOnboarding: () => void;
   onOpenUrl: (url: string) => void;
 }) {
+  const docRef = useRef<HTMLDivElement>(null);
+
   const cards = review?.cards ?? [];
+  const findings = review?.findings ?? [];
   const openCards = cards.filter((c) => c.status !== "pass");
   const passed = cards.filter((c) => c.status === "pass");
   const visible =
     filter === "open" ? openCards : cards.filter((c) => c.status === filter);
 
+  const segments = useMemo(
+    () => buildHighlightedSegments(review?.sample?.body ?? "", findings),
+    [review?.sample?.body, findings],
+  );
+
+  function focusFinding(id: string) {
+    setSelectedFindingId(id);
+    window.setTimeout(() => {
+      const el = docRef.current?.querySelector(`[data-finding-id="${id}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 30);
+  }
+
   return (
     <>
-      <div className="plw-toolbar">
+      {showGuide ? (
+        <div className="plw-guide-strip">
+          <div className="plw-guide-steps">
+            <span className="plw-guide-step">
+              <span className="plw-step-num">1</span>
+              <span>选行业场景（或右侧贴入你们的文本）</span>
+            </span>
+            <span className="plw-meta">→</span>
+            <span className="plw-guide-step">
+              <span className="plw-step-num">2</span>
+              <span>点左侧风险，右侧原文自动高亮并附知乎依据</span>
+            </span>
+            <span className="plw-meta">→</span>
+            <span className="plw-guide-step">
+              <span className="plw-step-num">3</span>
+              <span>点「30 秒公司接入」生成公司专属配置</span>
+            </span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <Button size="sm" variant="secondary" onClick={onOpenOnboarding}>
+              去配公司土壤 →
+            </Button>
+            <button
+              type="button"
+              className="plw-icon-btn"
+              aria-label="收起引导"
+              onClick={onHideGuide}
+            >
+              <X size={14} strokeWidth={1.6} />
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="plw-scenario-bar">
         <div className="plw-pack-tabs">
           {packs.map((pack) => (
             <button
@@ -640,6 +548,7 @@ function ReviewView({
               onClick={() => onSelectPack(pack.id)}
             >
               {pack.title}
+              {pack.engine === "preview" ? "（仅预览）" : ""}
             </button>
           ))}
         </div>
@@ -658,23 +567,31 @@ function ReviewView({
         ) : null}
       </div>
 
+      <p className="plw-meta" style={{ margin: "8px 0 0" }}>
+        {SCENARIO_HINTS[packId] ?? "已挂载自定义行业工作流包。"}
+      </p>
+
       {review?.previewBanner ? <p className="plw-banner">{review.previewBanner}</p> : null}
       {review?.connector.notes.length ? (
         <p className="plw-banner">{review.connector.notes.join("；")}</p>
       ) : null}
 
-      {loading ? <p className="plw-meta" style={{ padding: "24px 0" }}>正在加载规则清单与依据...</p> : null}
+      {loading ? (
+        <p className="plw-meta" style={{ padding: "28px 0" }}>
+          正在读取检查清单并检索知乎依据...
+        </p>
+      ) : null}
 
       {review && !loading ? (
         <>
           {review.mode === "full" ? (
-            <div className="plw-kpi-strip">
+            <div className="plw-kpi-strip" style={{ marginTop: 8 }}>
               <button
                 type="button"
                 className={filter === "block" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "block" ? "open" : "block")}
               >
-                <span className="plw-kpi-label">阻断（优先处理）</span>
+                <span className="plw-kpi-label">阻断（建议立即改）</span>
                 <span className="plw-kpi-value danger">{String(review.counts.block).padStart(2, "0")}</span>
               </button>
               <button
@@ -682,7 +599,7 @@ function ReviewView({
                 className={filter === "caution" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "caution" ? "open" : "caution")}
               >
-                <span className="plw-kpi-label">注意（复核确认）</span>
+                <span className="plw-kpi-label">注意（人工复核）</span>
                 <span className="plw-kpi-value warning">{String(review.counts.caution).padStart(2, "0")}</span>
               </button>
               <button
@@ -690,7 +607,7 @@ function ReviewView({
                 className={filter === "unverified" ? "plw-kpi-cell active" : "plw-kpi-cell"}
                 onClick={() => setFilter(filter === "unverified" ? "open" : "unverified")}
               >
-                <span className="plw-kpi-label">未核验（人工复核）</span>
+                <span className="plw-kpi-label">未核验（不猜条号）</span>
                 <span className="plw-kpi-value unverified">{String(review.counts.unverified).padStart(2, "0")}</span>
               </button>
               <button
@@ -704,130 +621,459 @@ function ReviewView({
             </div>
           ) : (
             <div style={{ padding: "14px 0", borderBottom: "1px solid var(--line)" }}>
-              <Badge tone="unverified">未审查 · 预览清单 {review.cards.length} 项</Badge>
+              <Badge tone="unverified">未审查 · 预览清单 {review.cards.length} 项（不运行判定引擎）</Badge>
             </div>
           )}
 
           <p className="plw-disclaimer">{DEMO_DISCLAIMER}</p>
 
-          <div className="plw-list">
-            {visible.length === 0 ? (
-              <p className="plw-meta" style={{ padding: "20px 0" }}>当前筛选档位下没有条目。</p>
-            ) : (
-              visible.map((card) => (
-                <ExceptionRow
-                  key={card.id}
-                  card={card}
-                  onInspect={() => onInspectCard(card)}
-                  onOpenUrl={onOpenUrl}
-                />
-              ))
-            )}
-          </div>
-
-          {filter === "open" && passed.length > 0 ? (
-            <details className="plw-folded" open={workspace?.displayPreference === "all"}>
-              <summary>
-                通过项 {passed.length} 条（{workspace?.displayPreference === "all" ? "已按工作区偏好展开" : "默认折叠"}）
-              </summary>
+          <div className={review.sample ? "plw-split" : ""}>
+            {/* Left: Plain-Language Findings Stream */}
+            <div>
               <div className="plw-list">
-                {passed.map((card) => (
-                  <ExceptionRow
-                    key={card.id}
-                    card={card}
-                    onInspect={() => onInspectCard(card)}
-                    onOpenUrl={onOpenUrl}
-                  />
-                ))}
+                {visible.length === 0 ? (
+                  <p className="plw-meta" style={{ padding: "20px 0" }}>当前筛选档位下没有条目。</p>
+                ) : (
+                  visible.map((card) => (
+                    <FindingRow
+                      key={card.id}
+                      card={card}
+                      selected={selectedFindingId === card.id}
+                      onFocus={() => focusFinding(card.id)}
+                      onInspect={() => onInspectCard(card)}
+                      onOpenUrl={onOpenUrl}
+                    />
+                  ))
+                )}
               </div>
-            </details>
-          ) : null}
 
-          {review.zhida ? (
-            <section className="plw-panel" style={{ marginTop: 20 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                <h3 className="plw-panel-title">知乎直答背景对照</h3>
-                <Badge tone={review.zhida.fixture ? "neutral" : "brand"}>{review.zhida.label}</Badge>
-              </div>
-              <p style={{ margin: "8px 0 6px", fontSize: 13.5, color: "var(--ink-2)" }}>
-                {review.zhida.excerpt}
-              </p>
-              <button type="button" className="plw-anchor-link" onClick={() => onOpenUrl(review.zhida!.url)}>
-                打开知乎开放平台入口
-                <ArrowUpRight size={13} strokeWidth={1.6} />
-              </button>
-            </section>
-          ) : null}
+              {filter === "open" && passed.length > 0 ? (
+                <details className="plw-folded" open={workspace?.displayPreference === "all"}>
+                  <summary>
+                    通过项 {passed.length} 条（{workspace?.displayPreference === "all" ? "已按工作区偏好展开" : "默认折叠，点击展开"}）
+                  </summary>
+                  <div className="plw-list">
+                    {passed.map((card) => (
+                      <FindingRow
+                        key={card.id}
+                        card={card}
+                        selected={selectedFindingId === card.id}
+                        onFocus={() => focusFinding(card.id)}
+                        onInspect={() => onInspectCard(card)}
+                        onOpenUrl={onOpenUrl}
+                      />
+                    ))}
+                  </div>
+                </details>
+              ) : null}
+            </div>
 
-          {review.sample ? (
-            <section className="plw-sample-block" id="sample">
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                <h3 className="plw-panel-title">{review.sample.title}</h3>
-                <span className="plw-meta">
-                  {review.sample.isCustom ? "自定义测试输入" : "内置虚构样本"}
-                </span>
-              </div>
-              <pre>{review.sample.body}</pre>
-            </section>
-          ) : null}
+            {/* Right: Live Highlighted Sample Reader */}
+            {review.sample ? (
+              <aside className="plw-doc-pane" ref={docRef}>
+                <div className="plw-doc-head">
+                  <div>
+                    <strong style={{ fontSize: 13 }}>{review.sample.title}</strong>
+                    <div className="plw-meta">
+                      {review.sample.isCustom ? "自定义文本 · 点击高亮可定位左侧风险" : "虚构演示文本 · 点击标色处定位风险"}
+                    </div>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={onOpenEditor}>
+                    替换文本
+                  </Button>
+                </div>
+
+                <div className="plw-doc-body">
+                  {segments.map((seg, idx) =>
+                    seg.findingId ? (
+                      <span
+                        key={`${seg.findingId}-${idx}`}
+                        data-finding-id={seg.findingId}
+                        title={seg.title}
+                        onClick={() => setSelectedFindingId(seg.findingId!)}
+                        className={[
+                          "plw-hl",
+                          seg.status === "block"
+                            ? "plw-hl-block"
+                            : seg.status === "caution"
+                              ? "plw-hl-caution"
+                              : "plw-hl-unverified",
+                          selectedFindingId === seg.findingId ? "active" : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                      >
+                        {seg.text}
+                      </span>
+                    ) : (
+                      <span key={idx}>{seg.text}</span>
+                    ),
+                  )}
+                </div>
+
+                {review.zhida ? (
+                  <div className="plw-doc-foot">
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                      <strong style={{ color: "#111827" }}>知乎直答参考</strong>
+                      <Badge tone={review.zhida.fixture ? "neutral" : "brand"}>{review.zhida.label}</Badge>
+                    </div>
+                    <div>{review.zhida.excerpt}</div>
+                  </div>
+                ) : null}
+              </aside>
+            ) : null}
+          </div>
         </>
       ) : null}
     </>
   );
 }
 
-function ExceptionRow({
+function FindingRow({
   card,
+  selected,
+  onFocus,
   onInspect,
   onOpenUrl,
 }: {
   card: WorkCard;
+  selected: boolean;
+  onFocus: () => void;
   onInspect: () => void;
   onOpenUrl: (url: string) => void;
 }) {
+  const guide = guidanceFor(card.id, card.status);
+
   return (
-    <article className="plw-row">
+    <article
+      className={selected ? "plw-row selected" : "plw-row"}
+      onClick={onFocus}
+    >
       <div className="plw-row-head">
-        <button type="button" className="plw-row-title-btn" onClick={onInspect}>
-          {card.title}
-        </button>
+        <span className="plw-row-title">{card.title}</span>
         <Badge tone={badgeToneFor(card.status)}>{STATUS_LABEL[card.status]}</Badge>
       </div>
-      <p className="plw-row-rationale">{card.evidence.reason ?? card.evidence.rationale}</p>
+
+      <p className="plw-plain-why">{guide.plainWhy}</p>
+      {card.status !== "pass" ? (
+        <p className="plw-suggestion">
+          建议改法：{guide.suggestion}
+        </p>
+      ) : null}
+
       <div className="plw-row-excerpt">
-        <span className="plw-meta" style={{ marginRight: 6 }}>摘录</span>
+        <span className="plw-meta" style={{ marginRight: 6 }}>命中依据</span>
         {card.evidence.excerpt}
       </div>
-      <div className="plw-row-anchors">
-        {card.source_anchor.slice(0, 3).map((anchor) => (
+
+      <div className="plw-row-anchors" onClick={(e) => e.stopPropagation()}>
+        {card.source_anchor.slice(0, 2).map((anchor) => (
           <button
             key={`${card.id}-${anchor.url}-${anchor.title}`}
             type="button"
             className="plw-anchor-link"
             onClick={() => onOpenUrl(anchor.url)}
           >
-            {anchor.title}
+            [{anchor.sourceClassLabel}] {anchor.title}
             <ArrowUpRight size={12} strokeWidth={1.6} />
           </button>
         ))}
-        {card.source_anchor.length > 3 ? (
-          <button type="button" className="plw-anchor-link" onClick={onInspect}>
-            查看全部 {card.source_anchor.length} 条依据
-          </button>
-        ) : null}
+        <button type="button" className="plw-anchor-link" onClick={onInspect}>
+          查看全部 {card.source_anchor.length} 条依据 →
+        </button>
       </div>
     </article>
   );
 }
 
-function PacksView({
+function GuidedOnboardingView({
+  initialSoil,
+  connectorMode,
+  onApply,
+  onExportSeed,
+}: {
+  initialSoil: string;
+  connectorMode: "live" | "fixture";
+  onApply: (config: WorkspaceConfig, companyLabel: string) => void;
+  onExportSeed: (bp: SeedBlueprint) => void;
+}) {
+  const [companyLabel, setCompanyLabel] = useState(
+    initialSoil === "通用演示土壤（可适配不同公司）" ? "示例科技公司法务部" : initialSoil,
+  );
+  const [role, setRole] = useState<GrillAnswers["role"]>("inhouse-legal");
+  const [industry, setIndustry] = useState<GrillAnswers["industry"]>("public");
+  const [task, setTask] = useState<RiskFocus>("absolute-claims");
+  const [output, setOutput] = useState<GrillAnswers["output"]>("memo");
+  const [sources, setSources] = useState<GrillAnswers["sources"]>("both");
+  const [display, setDisplay] = useState<GrillAnswers["display"]>("open");
+  const [jurisdiction, setJurisdiction] = useState<"CN" | "other">("CN");
+
+  const previewWorkspace = useMemo(
+    () =>
+      buildWorkspace(
+        answersFromSteps(
+          {
+            role,
+            industry,
+            task,
+            output,
+            sources,
+            display,
+            uncertainty: "manual",
+          },
+          jurisdiction,
+        ),
+      ),
+    [role, industry, task, output, sources, display, jurisdiction],
+  );
+
+  const previewBlueprint = useMemo(
+    () =>
+      buildSeedBlueprint(
+        previewWorkspace,
+        previewWorkspace.activePackId,
+        connectorMode,
+        companyLabel || "自定义公司土壤",
+      ),
+    [previewWorkspace, connectorMode, companyLabel],
+  );
+
+  return (
+    <>
+      <div className="plw-section-head">
+        <div>
+          <h1>30 秒把工作台接入你们公司（Grill Me 引导）</h1>
+          <p>
+            不用自己写配置或懂工程代码：点选左侧三步日常习惯，右侧会实时生长出适合你们公司的工作台，点一下就能开始用。
+          </p>
+        </div>
+      </div>
+
+      <div className="plw-onboard-grid">
+        {/* Left: Conversational Chip Flow */}
+        <div>
+          <section className="plw-onboard-step" style={{ paddingTop: 4 }}>
+            <h3>第 1 步 · 你们是谁？平时主要审哪类材料？</h3>
+            <p className="plw-meta">决定工作台的默认检查清单与结果语气。</p>
+            <label className="plw-field-label" htmlFor="onboard-company">
+              公司 / 团队名称（演示可填虚构名称）
+            </label>
+            <input
+              id="onboard-company"
+              className="plw-input"
+              value={companyLabel}
+              onChange={(e) => setCompanyLabel(e.target.value)}
+              placeholder="例如：星河科技有限公司合规部"
+            />
+            <div className="plw-chip-group">
+              {[
+                { value: "inhouse-legal", label: "企业法务" },
+                { value: "law-firm", label: "律所律师" },
+                { value: "compliance", label: "合规团队" },
+                { value: "business", label: "业务 / 产品自查" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={role === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setRole(opt.value as GrillAnswers["role"])}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="plw-chip-group">
+              {[
+                { value: "public", label: "对外宣传与发布稿（完整引擎）" },
+                { value: "ai-product", label: "AI 与科技产品说明（完整引擎）" },
+                { value: "medicine", label: "医药健康宣称（生成预览包）" },
+                { value: "automotive", label: "智能汽车宣传（动态生成预览包）" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={industry === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setIndustry(opt.value as GrillAnswers["industry"])}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="plw-onboard-step">
+            <h3>第 2 步 · 最怕漏掉什么风险？想要什么知识依据？</h3>
+            <p className="plw-meta">会把最关心的风险排到最前面，并挂载对应依据来源。</p>
+            <div className="plw-chip-group">
+              {[
+                { value: "absolute-claims", label: "最怕：绝对化宣传词" },
+                { value: "personal-info", label: "最怕：隐私与数据越界" },
+                { value: "ai-label", label: "最怕：AI 能力夸大与漏标识" },
+                { value: "medical-claims", label: "最怕：医疗/特殊红线" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={task === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setTask(opt.value as RiskFocus)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="plw-chip-group">
+              {[
+                { value: "both", label: "官方法源 + 知乎实务讨论（推荐）" },
+                { value: "official", label: "只看官方法源入口" },
+                { value: "zhihu", label: "只看知乎讨论与直答" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={sources === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setSources(opt.value as GrillAnswers["sources"])}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section className="plw-onboard-step" style={{ borderBottom: 0 }}>
+            <h3>第 3 步 · 偏好怎么看结果？底稿发给谁？</h3>
+            <p className="plw-meta">确定性底线已锁定：{MANUAL_REVIEW}。</p>
+            <div className="plw-chip-group">
+              {[
+                { value: "open", label: "先看风险，折叠通过项（推荐）" },
+                { value: "all", label: "全量展开所有检查项" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={display === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setDisplay(opt.value as GrillAnswers["display"])}
+                >
+                  {opt.label}
+                </button>
+              ))}
+              {[
+                { value: "memo", label: "导出风险意见底稿" },
+                { value: "checklist", label: "逐项检查清单" },
+                { value: "summary", label: "业务易读精简版" },
+              ].map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={output === opt.value ? "plw-chip on" : "plw-chip"}
+                  onClick={() => setOutput(opt.value as GrillAnswers["output"])}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="plw-chip-group">
+              <button
+                type="button"
+                className={jurisdiction === "CN" ? "plw-chip on" : "plw-chip"}
+                onClick={() => setJurisdiction("CN")}
+              >
+                适用法域：中国大陆
+              </button>
+              <button
+                type="button"
+                className={jurisdiction === "other" ? "plw-chip on" : "plw-chip"}
+                onClick={() => setJurisdiction("other")}
+              >
+                其他法域（命中全部降为未核验）
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Live Preview Card */}
+        <aside className="plw-preview-card">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600, color: "#0F3A5D" }}>
+              <Sparkles size={15} strokeWidth={1.7} />
+              已为你实时生成工作台方案
+            </span>
+            <Badge tone={previewWorkspace.engine === "preview" ? "unverified" : "brand"}>
+              {previewWorkspace.engine === "preview" ? "预览模式" : "完整引擎"}
+            </Badge>
+          </div>
+
+          <dl className="plw-dl" style={{ marginTop: 14 }}>
+            <div className="plw-dl-row">
+              <dt>对接公司</dt>
+              <dd>{companyLabel || "自定义公司"}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>挂载工作流</dt>
+              <dd>{previewWorkspace.activePackId}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>默认视角</dt>
+              <dd>{previewWorkspace.roleLabel} · {previewWorkspace.outputLabel}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>置顶风险</dt>
+              <dd>{previewWorkspace.taskLabel}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>依据来源</dt>
+              <dd>{previewWorkspace.connectors.join(" + ")}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>安全闸门</dt>
+              <dd>{MANUAL_REVIEW}</dd>
+            </div>
+          </dl>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 18 }}>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => onApply(previewWorkspace, companyLabel)}
+            >
+              <CheckCircle2 size={15} strokeWidth={1.7} />
+              立即进入这个专属工作台
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => onExportSeed(previewBlueprint)}
+            >
+              <Download size={15} strokeWidth={1.6} />
+              导出公司接入包 (fde-seed.yaml)
+            </Button>
+          </div>
+          <p className="plw-meta" style={{ marginTop: 10 }}>
+            小提示：不需要写代码，点「立即进入」就能直接贴入公司文本试审；工程师也可以下载 YAML 配置直接二开对接。
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function BlueprintAndConnectorsView({
   packDetails,
   activePackId,
+  blueprint,
+  review,
+  hasEnvSecret,
   onActivatePack,
+  onOpenConfig,
+  onExportSeed,
 }: {
   packDetails: LoadedPack[];
   activePackId: string;
+  blueprint: SeedBlueprint;
+  review: ReviewResult | null;
+  hasEnvSecret: boolean;
   onActivatePack: (id: string) => void;
+  onOpenConfig: () => void;
+  onExportSeed: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(activePackId);
   const current = packDetails.find((p) => p.id === selectedId) ?? packDetails[0];
@@ -836,105 +1082,17 @@ function PacksView({
     <>
       <div className="plw-section-head">
         <div>
-          <h1>工作流包结构（Declarative YAML Packs）</h1>
-          <p>每个垂直行业只需一个声明式目录（pack.yaml + SKILL.md + checklist.yaml），不改前端壳即可接入。</p>
-        </div>
-        {current ? (
-          <Button size="sm" variant="primary" onClick={() => onActivatePack(current.id)}>
-            在驾驶舱中打开此包
-          </Button>
-        ) : null}
-      </div>
-
-      <div className="plw-toolbar">
-        <div className="plw-pack-tabs">
-          {packDetails.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={p.id === current?.id ? "plw-tab active" : "plw-tab"}
-              onClick={() => setSelectedId(p.id)}
-            >
-              {p.manifest.title}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {current ? (
-        <div className="plw-grid-2">
-          <section className="plw-panel">
-            <h3 className="plw-panel-title">{current.manifest.title}</h3>
-            <p className="plw-panel-sub">{current.manifest.description}</p>
-            <dl className="plw-dl">
-              <div className="plw-dl-row">
-                <dt>包标识</dt>
-                <dd><span className="plw-code">{current.id}</span></dd>
-              </div>
-              <div className="plw-dl-row">
-                <dt>引擎模式</dt>
-                <dd>{current.engine === "preview" ? "preview（仅预览清单）" : "full（规则扫描）"}</dd>
-              </div>
-              <div className="plw-dl-row">
-                <dt>覆盖法域</dt>
-                <dd>{current.summary.jurisdiction}</dd>
-              </div>
-              <div className="plw-dl-row">
-                <dt>检查项数量</dt>
-                <dd className="tabular">{current.checklist.items.length} 条</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="plw-panel">
-            <h3 className="plw-panel-title">清单条目预览</h3>
-            <p className="plw-panel-sub">统一渲染字段：status / severity / evidence / source_anchor / artifacts</p>
-            <div className="plw-list" style={{ marginTop: 10 }}>
-              {current.checklist.items.map((item) => (
-                <div key={item.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <strong style={{ fontSize: 13 }}>{item.title}</strong>
-                    <Badge tone={item.severity === "block" ? "danger" : item.severity === "caution" ? "warning" : "neutral"}>
-                      {item.detect}
-                    </Badge>
-                  </div>
-                  <div className="plw-meta" style={{ marginTop: 2 }}>{item.prompt}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-function ConnectorsView({
-  blueprint,
-  review,
-  hasEnvSecret,
-  onOpenConfig,
-  onExportSeed,
-}: {
-  blueprint: SeedBlueprint;
-  review: ReviewResult | null;
-  hasEnvSecret: boolean;
-  onOpenConfig: () => void;
-  onExportSeed: () => void;
-}) {
-  return (
-    <>
-      <div className="plw-section-head">
-        <div>
-          <h1>依据连接器与 FDE 企业契约</h1>
-          <p>知乎开放平台作为社区依据连接器；未来对接真实企业时，可沿标准契约接入内部制度库与审批流。</p>
+          <h1>接入包结构与 FDE 工程契约</h1>
+          <p>面向研发与技术评审：展示「万能种子」的 5 个标准接口槽位、声明式 YAML 包结构及知乎开放平台连接器。</p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <Button size="sm" variant="secondary" onClick={onExportSeed}>
-            导出 fde-seed.yaml
-          </Button>
-          <Button size="sm" variant="primary" onClick={onOpenConfig}>
+          <Button size="sm" variant="secondary" onClick={onOpenConfig}>
+            <PlugZap size={14} strokeWidth={1.6} />
             配置知乎密钥
+          </Button>
+          <Button size="sm" variant="primary" onClick={onExportSeed}>
+            <Download size={14} strokeWidth={1.6} />
+            导出 fde-seed.yaml
           </Button>
         </div>
       </div>
@@ -949,8 +1107,8 @@ function ConnectorsView({
           </div>
           <p className="plw-panel-sub">
             {hasEnvSecret
-              ? "已检测到桌面端 .env.local 凭证；亦可在右上角切换或覆盖会话密钥。"
-              : "未配置凭证时诚实标注「演示夹具，非实时检索」，点击「配置知乎密钥」可随时直连测试。"}
+              ? "已加载本机 .env.local 凭证，亦可在右上角切换或清空。"
+              : "未填密钥时诚实标注「演示夹具，非实时检索」；填入后直连知乎搜索与直答，自动脱敏法条条号。"}
           </p>
           <dl className="plw-dl">
             <div className="plw-dl-row">
@@ -961,180 +1119,94 @@ function ConnectorsView({
               <dt>知乎直答</dt>
               <dd><span className="plw-code">POST /v1/chat/completions</span></dd>
             </div>
-            <div className="plw-dl-row">
-              <dt>条号安全网</dt>
-              <dd>自动正则拦截阿拉伯与中文数字条号（如「第九条」）</dd>
-            </div>
           </dl>
         </section>
 
         <section className="plw-panel">
-          <h3 className="plw-panel-title">标准风险卡片契约（WorkCard Schema）</h3>
-          <p className="plw-panel-sub">不同行业包与未来企业规则脚本，统一输出以下轻字段结构：</p>
-          <pre className="plw-code-block">{`{
-  "id": "absolute-claims",
-  "status": "block | caution | unverified | pass | preview",
-  "severity": "high | medium | none",
-  "evidence": { "excerpt": "...", "rationale": "...", "reason": null },
-  "source_anchor": [{ "sourceClass": "official_law | zhihu_community", "url": "..." }],
-  "artifacts": [{ "kind": "sample | memo | checklist", "href": "..." }]
-}`}</pre>
+          <h3 className="plw-panel-title">当前土壤挂载状态</h3>
+          <p className="plw-panel-sub">所有业务工作流均通过同一套轻契约字段渲染，不改壳即可扩行业。</p>
+          <dl className="plw-dl">
+            <div className="plw-dl-row">
+              <dt>当前土壤</dt>
+              <dd>{blueprint.soilName}</dd>
+            </div>
+            <div className="plw-dl-row">
+              <dt>统一输出</dt>
+              <dd><span className="plw-code">status / severity / evidence / source_anchor / artifacts</span></dd>
+            </div>
+          </dl>
         </section>
       </div>
-    </>
-  );
-}
 
-function GrillSheet({
-  open,
-  onClose,
-  initialSoil,
-  onApply,
-}: {
-  open: boolean;
-  onClose: () => void;
-  initialSoil: string;
-  onApply: (config: WorkspaceConfig, companyLabel: string) => void;
-}) {
-  const [step, setStep] = useState(0);
-  const [companyLabel, setCompanyLabel] = useState(initialSoil);
-  const [picks, setPicks] = useState<Record<string, string>>({});
-  const [jurisdiction, setJurisdiction] = useState<"CN" | "other">("CN");
-  const [config, setConfig] = useState<WorkspaceConfig | null>(null);
-
-  const question = GRILL_QUESTIONS[step];
-  const selected = question ? picks[question.id] : undefined;
-
-  return (
-    <SlideOverSheet
-      open={open}
-      onClose={onClose}
-      title={config ? "工作区种子配置已生成" : `播种问诊 (Grill Me) · ${step + 1} / ${GRILL_QUESTIONS.length}`}
-      description={
-        config
-          ? "万能种子已根据你回答的土壤条件生成配置，应用后立即在当前工作台生效。"
-          : question?.help
-      }
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              if (config) {
-                setConfig(null);
-                setStep(0);
-                setPicks({});
-                return;
-              }
-              if (step === 0) onClose();
-              else setStep(step - 1);
-            }}
-          >
-            {config ? "重新问诊" : step === 0 ? "取消" : "上一题"}
-          </Button>
-          {config ? (
-            <Button variant="primary" size="sm" onClick={() => onApply(config, companyLabel)}>
-              应用到工作台
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={!selected}
-              onClick={() => {
-                if (!question || !selected) return;
-                if (step < GRILL_QUESTIONS.length - 1) {
-                  setStep(step + 1);
-                  return;
-                }
-                setConfig(buildWorkspace(answersFromSteps(picks, jurisdiction)));
-              }}
-            >
-              {step === GRILL_QUESTIONS.length - 1 ? "生成工作区配置" : "下一题"}
-            </Button>
-          )}
-        </>
-      }
-    >
-      {step === 0 && !config ? (
-        <div style={{ marginBottom: 14 }}>
-          <label className="plw-field-label" style={{ marginTop: 0 }} htmlFor="soil-name">
-            目标公司 / 土壤标签（虚构演示名即可）
-          </label>
-          <input
-            id="soil-name"
-            className="plw-input"
-            value={companyLabel}
-            onChange={(e) => setCompanyLabel(e.target.value)}
-            placeholder="例如：某虚构科技公司合规部"
-          />
-        </div>
-      ) : null}
-
-      {config ? (
-        <dl className="plw-dl">
-          <div className="plw-dl-row">
-            <dt>土壤名称</dt>
-            <dd>{companyLabel || "通用公司土壤"}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>推荐包</dt>
-            <dd><span className="plw-code">{config.activePackId}</span></dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>引擎状态</dt>
-            <dd>{config.engine === "preview" ? "仅预览清单（不运行审查）" : "规则清单审查"}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>使用视角</dt>
-            <dd>{config.roleLabel} · {config.outputLabel}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>优先检查</dt>
-            <dd>{config.taskLabel}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>依据连接器</dt>
-            <dd>{config.connectors.join(" + ")}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>展示偏好</dt>
-            <dd>{config.displayPreference === "all" ? "全量展开" : "例外优先（折叠通过项）"}</dd>
-          </div>
-          <div className="plw-dl-row">
-            <dt>不确定项</dt>
-            <dd>{config.uncertaintyPolicy}</dd>
-          </div>
-        </dl>
-      ) : (
-        <>
-          <h3 style={{ margin: "0 0 8px", fontSize: 15, fontWeight: 600 }}>{question?.prompt}</h3>
-          {question?.options.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={selected === option.value ? "plw-choice on" : "plw-choice"}
-              onClick={() => setPicks((prev) => ({ ...prev, [question.id]: option.value }))}
-            >
-              <strong>{option.label}</strong>
-              {option.detail ? <span>{option.detail}</span> : null}
-            </button>
+      <h3 style={{ margin: "24px 0 6px", fontSize: 15, fontWeight: 600 }}>FDE 企业落地五槽位</h3>
+      <table className="plw-slot-table">
+        <thead>
+          <tr>
+            <th style={{ width: 72 }}>层级</th>
+            <th style={{ width: 168 }}>槽位名称</th>
+            <th style={{ width: 92 }}>状态</th>
+            <th>当前演示绑定</th>
+            <th>对接企业时替换目标</th>
+          </tr>
+        </thead>
+        <tbody>
+          {blueprint.slots.map((slot) => (
+            <tr key={slot.id}>
+              <td><span className="plw-code">{slot.layer}</span></td>
+              <td><strong>{slot.name}</strong></td>
+              <td>
+                <Badge tone={slot.currentState === "live" ? "success" : slot.currentState === "preview" ? "unverified" : "brand"}>
+                  {slot.currentState === "live" ? "实时" : slot.currentState === "preview" ? "预览" : "就绪"}
+                </Badge>
+              </td>
+              <td>{slot.currentBinding}</td>
+              <td className="plw-meta" style={{ fontSize: 12.5 }}>{slot.enterpriseTarget}</td>
+            </tr>
           ))}
-          {question?.id === "uncertainty" ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14 }}>
-              <span className="plw-meta">适用法域：</span>
-              <Button size="sm" variant={jurisdiction === "CN" ? "primary" : "secondary"} onClick={() => setJurisdiction("CN")}>
-                中国大陆
-              </Button>
-              <Button size="sm" variant={jurisdiction === "other" ? "primary" : "secondary"} onClick={() => setJurisdiction("other")}>
-                其他法域（命中标未核验）
-              </Button>
+        </tbody>
+      </table>
+
+      <h3 style={{ margin: "24px 0 8px", fontSize: 15, fontWeight: 600 }}>声明式工作流包（YAML Packs）</h3>
+      <div className="plw-pack-tabs" style={{ marginBottom: 12 }}>
+        {packDetails.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={p.id === current?.id ? "plw-tab active" : "plw-tab"}
+            onClick={() => setSelectedId(p.id)}
+          >
+            {p.manifest.title}
+          </button>
+        ))}
+      </div>
+
+      {current ? (
+        <section className="plw-panel">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+            <div>
+              <h3 className="plw-panel-title">{current.manifest.title}（{current.id}）</h3>
+              <p className="plw-panel-sub">{current.manifest.description}</p>
             </div>
-          ) : null}
-        </>
-      )}
-    </SlideOverSheet>
+            <Button size="sm" variant="primary" onClick={() => onActivatePack(current.id)}>
+              在工作台打开此包
+            </Button>
+          </div>
+          <div className="plw-list" style={{ marginTop: 12 }}>
+            {current.checklist.items.map((item) => (
+              <div key={item.id} style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <strong style={{ fontSize: 13 }}>{item.title}</strong>
+                  <Badge tone={item.severity === "block" ? "danger" : item.severity === "caution" ? "warning" : "neutral"}>
+                    {item.detect}
+                  </Badge>
+                </div>
+                <div className="plw-meta" style={{ marginTop: 2 }}>{item.prompt}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
   );
 }
 
@@ -1243,6 +1315,8 @@ function CardDetailSheet({
   onOpenUrl: (url: string) => void;
   onSaveMemo: () => void;
 }) {
+  const guide = card ? guidanceFor(card.id, card.status) : null;
+
   return (
     <SlideOverSheet
       open={Boolean(card)}
@@ -1260,21 +1334,23 @@ function CardDetailSheet({
         </>
       }
     >
-      {card ? (
+      {card && guide ? (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Badge tone={badgeToneFor(card.status)}>{STATUS_LABEL[card.status]}</Badge>
             <span className="plw-meta">严重度：{card.severity}</span>
           </div>
 
-          <p style={{ margin: "12px 0 0", fontSize: 13.5, color: "var(--ink)" }}>
-            {card.evidence.reason ?? card.evidence.rationale}
-          </p>
+          <label className="plw-field-label">通俗风险解释</label>
+          <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink)" }}>{guide.plainWhy}</p>
+
+          <label className="plw-field-label">建议修改方向</label>
+          <p style={{ margin: 0, fontSize: 13.5, color: "#0F3A5D" }}>{guide.suggestion}</p>
 
           <label className="plw-field-label">样本证据摘录</label>
           <div className="plw-row-excerpt">{card.evidence.excerpt}</div>
 
-          <label className="plw-field-label">可追溯依据（点击在外部浏览器核验）</label>
+          <label className="plw-field-label">可追溯依据（点击打开原文核对）</label>
           <div className="plw-list">
             {card.source_anchor.map((anchor) => (
               <div key={`${card.id}-${anchor.url}-${anchor.title}`} style={{ padding: "10px 0", borderTop: "1px solid var(--line)" }}>

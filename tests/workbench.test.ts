@@ -9,6 +9,7 @@ import {
 } from "../src/lib/grill";
 import { renderDocMemo, renderMemo } from "../src/lib/memo";
 import { loadAllPacks, loadPack } from "../src/lib/packs";
+import { buildHighlightedSegments, guidanceFor, validateAllGuidanceSafe } from "../src/lib/guidance";
 import { reviewLoadedPack } from "../src/lib/review";
 import { buildSeedBlueprint, renderSeedYaml } from "../src/lib/seed";
 import { MANUAL_REVIEW } from "../src/lib/types";
@@ -141,5 +142,17 @@ describe("fde seed blueprint", () => {
     const yaml = renderSeedYaml(bp);
     expect(yaml).toContain("kind: FdeSoilSeed");
     expect(yaml).toContain("articleNumberRedaction: true");
+  });
+
+  it("provides plain-language guidance without article numbers and highlights sample terms", async () => {
+    validateAllGuidanceSafe();
+    const pack = loadPack("public-materials", ROOT);
+    const res = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    const segments = buildHighlightedSegments(res.sample?.body ?? "", res.findings);
+    expect(segments.some((s) => s.findingId === "absolute-claims" && s.status === "block")).toBe(true);
+    expect(segments.some((s) => s.findingId === "self-citation" && s.status === "unverified")).toBe(true);
+    expect(guidanceFor("absolute-claims", "block").suggestion.length).toBeGreaterThan(5);
   });
 });
