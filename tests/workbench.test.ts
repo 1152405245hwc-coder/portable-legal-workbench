@@ -10,6 +10,7 @@ import {
 import { renderDocMemo, renderMemo } from "../src/lib/memo";
 import { loadAllPacks, loadPack } from "../src/lib/packs";
 import { reviewLoadedPack } from "../src/lib/review";
+import { buildSeedBlueprint, renderSeedYaml } from "../src/lib/seed";
 import { MANUAL_REVIEW } from "../src/lib/types";
 import { createConnector, readZhidaText, readZhihuItems } from "../src/lib/zhihu";
 
@@ -129,5 +130,16 @@ describe("zhihu payload parsing", () => {
       choices: [{ message: { content: "社区讨论只作背景对照，不替代官方公布文本。" } }],
     });
     expect(text).toContain("社区讨论");
+  });
+});
+
+describe("fde seed blueprint", () => {
+  it("builds 5 FDE capability slots and valid YAML export", () => {
+    const bp = buildSeedBlueprint(null, "public-materials", "live", "某虚构科技公司");
+    expect(bp.slots).toHaveLength(5);
+    expect(bp.slots.find((s) => s.id === "knowledge-connector")?.currentState).toBe("live");
+    const yaml = renderSeedYaml(bp);
+    expect(yaml).toContain("kind: FdeSoilSeed");
+    expect(yaml).toContain("articleNumberRedaction: true");
   });
 });

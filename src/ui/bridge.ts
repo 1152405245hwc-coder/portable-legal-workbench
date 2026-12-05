@@ -4,6 +4,7 @@ import { renderDocMemo, renderMemo } from "../lib/memo";
 import { reviewLoadedPack } from "../lib/review";
 import type {
   ConnectorId,
+  LoadedPack,
   PackSummary,
   ReviewResult,
   RiskFocus,
@@ -29,11 +30,20 @@ export interface SaveMemoInput {
   filename: string;
 }
 
+export interface SaveTextInput {
+  title?: string;
+  filename: string;
+  content: string;
+  mime?: string;
+}
+
 export interface WorkbenchBridge {
   shell: "desktop" | "web";
   review(input: ReviewRequestInput): Promise<{ packs: PackSummary[]; review: ReviewResult }>;
+  inspectPacks(): LoadedPack[];
   envStatus?(): Promise<{ hasEnvSecret: boolean }>;
   saveMemo(input: SaveMemoInput): Promise<{ saved: boolean; path?: string }>;
+  saveText(input: SaveTextInput): Promise<{ saved: boolean; path?: string }>;
   openExternal(url: string): Promise<void> | void;
 }
 
@@ -56,7 +66,19 @@ function downloadText(filename: string, content: string, mime: string) {
 }
 
 export function getBridge(): WorkbenchBridge {
-  if (window.portableLegal) return window.portableLegal;
+  const native = window.portableLegal;
+  if (native) {
+    return {
+      ...native,
+      inspectPacks: () => [...loadBundledPacks(), buildDynamicAutoPreviewPack()],
+      saveText:
+        native.saveText ??
+        (async (input: SaveTextInput) => {
+          downloadText(input.filename, input.content, input.mime || "text/plain;charset=utf-8");
+          return { saved: true };
+        }),
+    };
+  }
 
   return {
     shell: "web",
@@ -77,6 +99,7 @@ export function getBridge(): WorkbenchBridge {
       });
       return { packs, review };
     },
+    inspectPacks: () => [...loadBundledPacks(), buildDynamicAutoPreviewPack()],
     async envStatus() {
       return { hasEnvSecret: false };
     },
@@ -90,6 +113,10 @@ export function getBridge(): WorkbenchBridge {
           ? "application/msword;charset=utf-8"
           : "text/markdown;charset=utf-8";
       downloadText(input.filename, content, mime);
+      return { saved: true };
+    },
+    async saveText(input: SaveTextInput) {
+      downloadText(input.filename, input.content, input.mime || "text/plain;charset=utf-8");
       return { saved: true };
     },
     openExternal(url: string) {

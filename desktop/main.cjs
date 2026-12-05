@@ -71,7 +71,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 620,
     title: APP_TITLE,
-    backgroundColor: "#f3f0ea",
+    backgroundColor: "#FFFFFF",
     autoHideMenuBar: true,
     show: true,
     icon: path.join(__dirname, "icon.png"),
@@ -149,6 +149,16 @@ function installIpc() {
     });
     if (!chosen) return { saved: false };
     fs.writeFileSync(chosen, content, "utf8");
+    return { saved: true, path: chosen };
+  });
+  ipcMain.handle("save-text", (_event, input) => {
+    if (!input?.content) return { saved: false };
+    const chosen = dialog.showSaveDialogSync(mainWindow ?? undefined, {
+      title: input.title || "导出配置文件",
+      defaultPath: input.filename || "fde-seed.yaml",
+    });
+    if (!chosen) return { saved: false };
+    fs.writeFileSync(chosen, input.content, "utf8");
     return { saved: true, path: chosen };
   });
   ipcMain.handle("open-external", (_event, url) => {

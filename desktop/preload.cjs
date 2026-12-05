@@ -5,5 +5,6 @@ contextBridge.exposeInMainWorld("portableLegal", {
   review: (input) => ipcRenderer.invoke("review", input),
   envStatus: () => ipcRenderer.invoke("env-status"),
   saveMemo: (input) => ipcRenderer.invoke("save-memo", input),
+  saveText: (input) => ipcRenderer.invoke("save-text", input),
   openExternal: (url) => ipcRenderer.invoke("open-external", url),
 });

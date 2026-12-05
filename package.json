@@ -1,6 +1,6 @@
 {
   "name": "portable-legal-workbench",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": false,
   "license": "MIT",
   "author": "1152405245hwc-coder",
@@ -17,6 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "lucide-react": "^1.87.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "yaml": "^2.7.0",
