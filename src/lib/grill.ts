@@ -337,7 +337,7 @@ export function buildDynamicAutoPreviewPack(): LoadedPack {
     manifest: {
       id: "auto-compliance-preview",
       title: "智能汽车合规清单预览",
-      description: "由 Grill Me 问诊生成的第三行业预览清单（辅助驾驶口径、OTA 告知、汽车数据安全）。只展示问题，不运行审查引擎。",
+      description: "智能汽车行业的预览清单（辅助驾驶口径、OTA 告知、汽车数据安全）。只展示问题，不运行审查引擎。",
       publisher: {
         name: "1152405245hwc-coder",
         url: "https://github.com/1152405245hwc-coder",
@@ -350,7 +350,7 @@ export function buildDynamicAutoPreviewPack(): LoadedPack {
     },
     skill: {
       name: "auto-compliance-preview",
-      description: "Grill Me 动态生成的智能汽车行业预览包。",
+      description: "智能汽车行业预览包。",
       license: "MIT",
       metadata: {
         version: "0.3.0",
@@ -369,7 +369,7 @@ export function buildDynamicAutoPreviewPack(): LoadedPack {
     summary: {
       id: "auto-compliance-preview",
       title: "智能汽车合规清单预览",
-      description: "由 Grill Me 问诊生成的行业预览包，只展示清单，不运行审查引擎。",
+      description: "行业预览包，只展示清单，不运行审查引擎。",
       practice: "智能汽车与出行合规",
       jurisdiction: "CN",
       engine: "preview",

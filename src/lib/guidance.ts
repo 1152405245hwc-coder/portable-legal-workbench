@@ -1,5 +1,5 @@
 import { assertNoArticleNumbers } from "./article";
-import type { ReviewFinding, WorkStatus } from "./types";
+import type { ReviewFinding, WorkCard, WorkStatus } from "./types";
 
 export interface ItemGuidance {
   plainWhy: string;
@@ -169,6 +169,46 @@ const GUIDANCE_BY_ID: Record<string, ItemGuidance> = {
   },
 };
 
+/**
+ * 优先级：内置规则的人工撰写解释 → 企业自建规则（引用其制度原文）→ 通用兜底。
+ * 企业自建规则的解释必须来自企业自己的制度，这是 FDE 模式的核心：我们不替企业写规则。
+ */
+export function guidanceForCard(card: WorkCard): ItemGuidance {
+  const known = GUIDANCE_BY_ID[card.id];
+  if (known) return known;
+  if (card.origin) {
+    const doc = `你们的《${stripExt(card.origin.doc)}》`;
+    const quoted = (words: string[]) => (words.length > 0 ? `「${words.join("」「")}」` : "相关表述");
+    if (card.status === "pass") {
+      return {
+        plainWhy: `${doc}对这一项有要求，当前材料满足。`,
+        suggestion: "可保持现状；改稿后请随全篇重新试审。",
+      };
+    }
+    if (card.detect === "problem") {
+      return {
+        plainWhy: `材料出现了${quoted(card.hits && card.hits.length > 0 ? card.hits : [])}，${doc}不允许这类表述。`,
+        suggestion: "按制度口径改写为事实性、有限定条件的说法；确需保留的，走制度里写明的审批流程并留痕。",
+      };
+    }
+    if (card.detect === "require") {
+      return {
+        plainWhy: `材料里没有找到${quoted(card.patterns ?? [])}，${doc}要求写明。`,
+        suggestion: "在材料对应位置补上这句声明；如已用其他说法写明，人工确认后即可放行。",
+      };
+    }
+    return {
+      plainWhy: `按${doc}，这类材料需要人工复核，系统不替人拍板。`,
+      suggestion: "请按制度完成对应的人工复核或签批，并保留记录。",
+    };
+  }
+  return guidanceFor(card.id, card.status);
+}
+
+function stripExt(name: string): string {
+  return name.replace(/\.(md|markdown|txt)$/i, "");
+}
+
 export function guidanceFor(id: string, status: WorkStatus): ItemGuidance {
   const known = GUIDANCE_BY_ID[id];
   if (known) return known;
@@ -241,8 +281,9 @@ export function buildHighlightedSegments(
   for (const f of findings) {
     if (f.status === "pass") continue;
     const hitMatch = f.evidence.rationale.match(/清单命中「([^」]+)」/);
-    const term = hitMatch?.[1];
-    if (term) {
+    const terms = f.hits && f.hits.length > 0 ? f.hits : hitMatch?.[1] ? [hitMatch[1]] : [];
+    if (terms.length > 0) {
+      for (const term of terms) {
       let searchFrom = 0;
       while (searchFrom < body.length) {
         const idx = body.indexOf(term, searchFrom);
@@ -255,6 +296,7 @@ export function buildHighlightedSegments(
           title: f.title,
         });
         searchFrom = idx + term.length;
+      }
       }
     } else if (f.id.endsWith("self-citation")) {
       const rx = /第\s*[0-9０-９一二三四五六七八九十百千万零两]+\s*条/g;

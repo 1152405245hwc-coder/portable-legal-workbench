@@ -59,7 +59,7 @@ export function buildSeedBlueprint(
       currentBinding:
         connectorMode === "live"
           ? "官方法源入口 + 知乎开放平台（实时检索与直答）"
-          : "官方法源入口 + 知乎演示夹具（配置密钥即切实时）",
+          : "官方法源入口 + 知乎演示数据（配置密钥即切实时）",
       enterpriseTarget: "知乎公开讨论对照 + 企业内部制度库 MCP / 法规数据库",
       contractSummary: "SourceAnchor { sourceClass, title, url, excerpt, fixture }",
     },

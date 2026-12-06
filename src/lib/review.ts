@@ -1,5 +1,5 @@
 import { assertNoArticleNumbers, hasArticleNumber } from "./article";
-import { earliestLiteral, firstHeading, sentenceAt } from "./text";
+import { allLiterals, earliestLiteral, firstHeading, sentenceAt } from "./text";
 import {
   MANUAL_REVIEW,
   SOURCE_CLASS_LABEL,
@@ -45,7 +45,8 @@ export async function reviewLoadedPack(
     "zhihu-zhida",
   ];
   const notes: string[] = [];
-  const jurisdictionCovered = (options.jurisdiction ?? "CN") === "CN";
+  // 本台只服务中国大陆语境；旧版「其他法域降级」分支已移除，字段仅为兼容保留。
+  const jurisdictionCovered = true;
 
   if (pack.engine === "preview") {
     return {
@@ -150,15 +151,13 @@ export async function reviewLoadedPack(
     effectiveMode === "live"
       ? "知乎开放平台（实时检索）"
       : options.connector.mode === "live"
-        ? "实时检索失败，已回退演示夹具"
+        ? "实时检索失败，已回退演示数据"
         : options.connector.label;
 
   return {
     pack: pack.summary,
     mode: "full",
-    previewBanner: jurisdictionCovered
-      ? null
-      : "当前工作区不是中国大陆。清单里观察到的表述都标为未核验，不显示阻断或注意。",
+    previewBanner: null,
     sample: effectiveSample,
     findings,
     cards: findings.map(toCard),
@@ -221,8 +220,24 @@ async function findingForItem(
   let status: WorkStatus = "pass";
   let excerpt = "未发现清单中的拦截表述。";
   let rationale = "未发现清单中的拦截表述。";
+  let hits: string[] = [];
 
-  if (item.detect === "citation") {
+  if (item.detect === "citation" && item.origin) {
+    // 企业制度里的人工复核节点：配置了触发词时，命中才提醒；未配置触发词时，每份材料都提醒。
+    const patterns = item.patterns ?? [];
+    const hit = patterns.length > 0 ? earliestLiteral(text, patterns) : null;
+    if (patterns.length === 0 || hit) {
+      status = "unverified";
+      excerpt = hit ? sentenceAt(text, hit.index) : `制度要求：${item.origin.excerpt}`;
+      hits = hit ? allLiterals(text, patterns) : [];
+      rationale = hit
+        ? `材料涉及「${hit.pattern}」，按制度需要人工复核。未完成自动核验，需人工复核。`
+        : "制度要求这类材料经人工复核。未完成自动核验，需人工复核。";
+    } else {
+      rationale = `材料未涉及「${patterns.join("、")}」，本节点不触发。`;
+      excerpt = rationale;
+    }
+  } else if (item.detect === "citation") {
     const match = /第\s*[0-9０-９一二三四五六七八九十百千万零两]+\s*条/.exec(text);
     if (match) {
       status = "unverified";
@@ -238,7 +253,9 @@ async function findingForItem(
     if (hit) {
       status = item.severity ?? "caution";
       excerpt = sentenceAt(text, hit.index);
-      rationale = `清单命中「${hit.pattern}」。请先人工看这一处。这不是违法认定，也没有自动匹配条号。`;
+      hits = allLiterals(text, item.patterns ?? []);
+      const extra = hits.length > 1 ? `（共命中 ${hits.length} 处：${hits.join("、")}）` : "";
+      rationale = `清单命中「${hit.pattern}」${extra}。请先人工看这一处。这不是违法认定，也没有自动匹配条号。`;
     }
   } else {
     const hit = earliestLiteral(text, item.patterns ?? []);
@@ -247,15 +264,11 @@ async function findingForItem(
       excerpt = sentenceAt(text, hit.index);
       rationale = `样本中出现了「${hit.pattern}」。`;
     } else {
-      status = "unverified";
-      excerpt = "（样本中未出现该项要求的表述）";
-      rationale = `样本里没有出现「${(item.patterns ?? []).join("、")}」。未完成自动核验，需人工复核。`;
+      // 缺少必备表述是确定的缺口，标为「注意」；措辞可能不同，所以提示人工确认，而不是笼统的「未核验」。
+      status = "caution";
+      excerpt = "（材料中没有找到该项要求的表述）";
+      rationale = `材料里没有找到「${(item.patterns ?? []).join("、")}」。请补上，或确认已用其他说法写明。`;
     }
-  }
-
-  if (!ctx.jurisdictionCovered && (status === "block" || status === "caution")) {
-    rationale = `本包只覆盖中国大陆，当前工作区不是这个法域。观察到的表述仍列在下面，但不作阻断或注意。${rationale}`;
-    status = "unverified";
   }
 
   const statusText = status === "unverified" ? MANUAL_REVIEW : rationale;
@@ -272,6 +285,10 @@ async function findingForItem(
     rationale,
     sources,
     focus: item.focus,
+    detect: item.detect,
+    hits,
+    patterns: item.patterns ?? [],
+    origin: item.origin,
   });
 }
 
@@ -308,6 +325,10 @@ function sealFinding(input: {
   rationale: string;
   sources: SourceAnchor[];
   focus?: RiskFocus;
+  detect?: ChecklistItem["detect"];
+  hits?: string[];
+  patterns?: string[];
+  origin?: ChecklistItem["origin"];
 }): ReviewFinding {
   return {
     id: input.id,
@@ -335,6 +356,10 @@ function sealFinding(input: {
     rationale: input.rationale,
     sources: input.sources,
     focus: input.focus,
+    detect: input.detect,
+    hits: input.hits ?? [],
+    patterns: input.patterns ?? [],
+    origin: input.origin,
   };
 }
 
@@ -348,6 +373,10 @@ function toCard(finding: ReviewFinding): WorkCard {
     evidence: finding.evidence,
     source_anchor: finding.source_anchor,
     artifacts: finding.artifacts,
+    detect: finding.detect,
+    hits: finding.hits,
+    patterns: finding.patterns,
+    origin: finding.origin,
   };
 }
 
@@ -389,6 +418,9 @@ function previewCard(item: ChecklistItem): WorkCard {
     },
     source_anchor: anchorsFrom([...sources, ...zhihuSources]),
     artifacts: [{ kind: "checklist", title: "预览清单", href: "#checklist" }],
+    detect: item.detect,
+    patterns: item.patterns ?? [],
+    origin: item.origin,
   };
 }
 

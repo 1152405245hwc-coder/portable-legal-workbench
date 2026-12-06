@@ -23,6 +23,11 @@ export interface CompiledRuleCard {
   zhihuQuery: string;
 }
 
+export interface TrialMaterial {
+  title: string;
+  body: string;
+}
+
 export interface CompiledPlaybookDraft {
   companyName: string;
   docNames: string[];
@@ -31,6 +36,8 @@ export interface CompiledPlaybookDraft {
   rules: CompiledRuleCard[];
   synthesizedSampleTitle: string;
   synthesizedSampleBody: string;
+  /** 企业自己投入的源制度原文，保存后可回到搭建页继续修改 */
+  sourceDocs?: PolicyDocumentInput[];
 }
 
 export const PILLAR_LABEL_ZH: Record<RulePillar, string> = {
@@ -40,10 +47,14 @@ export const PILLAR_LABEL_ZH: Record<RulePillar, string> = {
   custom: "企业红线",
 };
 
-export const DEMO_POLICY_LIVE_ECOMMERCE: {
+export interface DemoPolicyPreset {
   companyName: string;
   docs: PolicyDocumentInput[];
-} = {
+  /** 独立撰写的一份「业务部门交来的待审稿」，不是从规则反推的，避免自证循环 */
+  trialMaterial: TrialMaterial;
+}
+
+export const DEMO_POLICY_LIVE_ECOMMERCE: DemoPolicyPreset = {
   companyName: "星云严选直播电商（演示）",
   docs: [
     {
@@ -61,12 +72,21 @@ export const DEMO_POLICY_LIVE_ECOMMERCE: {
 2. 大牌联名或专柜口径：涉及品牌授权声明或达人背书话术，必须经过法务与招商团队人工复核留存授权链路。`,
     },
   ],
+  trialMaterial: {
+    title: "双十二直播间口播脚本（虚构待审稿）",
+    body: `【开场】家人们晚上好！今天这款玻尿酸精华是我们和品牌方谈了三个月才拿到的价，全网最低价，错过今天就没有了。
+
+【卖点】精华液采用医疗级修复配方，敏感肌也能放心用，零刺激纯天然无添加。我自己用了一个月，脸上的痘印淡了很多。
+
+【福利】今晚下单送同款小样两支，跨店满 300 减 40。假一赔万无条件秒赔，大家放心拍。
+
+【海外专场】后半场是日本直邮的面膜，品牌官方授权，直接从保税仓发货。
+
+（本脚本为虚构演示材料，不对应任何真实主播、品牌或商品。）`,
+  },
 };
 
-export const DEMO_POLICY_SAAS_NDA: {
-  companyName: string;
-  docs: PolicyDocumentInput[];
-} = {
+export const DEMO_POLICY_SAAS_NDA: DemoPolicyPreset = {
   companyName: "云栖智企 SaaS 采购法务组（演示）",
   docs: [
     {
@@ -80,6 +100,20 @@ export const DEMO_POLICY_SAAS_NDA: {
 5. 特殊条款升级：涉及知识产权全部买断或源代码托管，必须提交法务负责人人工复核签批。`,
     },
   ],
+  trialMaterial: {
+    title: "某数据标注服务采购协议（供应商版，虚构待审稿）",
+    body: `一、服务内容：供应商为甲方提供客服对话数据清洗与标注服务，服务期一年。
+
+二、数据使用：甲方同意供应商可将脱敏后的标注数据用于供应商通用大模型训练，以持续提升服务质量。供应商可使用其新加坡节点进行数据处理。
+
+三、保密义务：双方对本协议内容永久不可撤销保密且无例外。
+
+四、责任承担：如因甲方原因导致供应商受损，甲方承担一切直接和间接损失。
+
+五、争议解决：双方友好协商解决。
+
+（本协议为虚构演示材料，不对应任何真实企业或交易。）`,
+  },
 };
 
 function inferPillar(line: string): RulePillar {
@@ -311,17 +345,18 @@ export function compilePolicyDocuments(
     });
   }
 
-  const trimmedRules = rules.slice(0, 12);
+  const trimmedRules = rules.slice(0, 24);
   const sample = synthesizeCompiledSample(companyName, trimmedRules);
 
   return {
     companyName,
     docNames: validDocs.map((d) => d.name),
     compiledAt: new Date().toISOString(),
-    summaryLine: `已从 ${validDocs.length} 份企业资料逆向抽取 ${trimmedRules.length} 条可执行规则卡`,
+    summaryLine: `从 ${validDocs.length} 份制度中拆出 ${trimmedRules.length} 条规则`,
     rules: trimmedRules,
     synthesizedSampleTitle: sample.title,
     synthesizedSampleBody: sample.body,
+    sourceDocs: validDocs,
   };
 }
 
@@ -332,11 +367,11 @@ function synthesizeCompiledSample(companyName: string, rules: CompiledRuleCard[]
     .slice(0, 4)
     .map((r) => `「${r.patterns[0]}」`);
 
-  const title = `${companyName} · 编译后模拟待审样本`;
+  const title = `${companyName} · 系统合成的冒烟测试样本`;
   const lines = [
     `# ${title}`,
     "",
-    "说明：以下为系统根据刚逆向编译出的企业规则卡片自动合成的虚构测试材料，用于立即验证工作台热加载效果。",
+    "说明：这是由规则反推的冒烟测试文本，只用于确认规则能跑通，不代表真实审查效果。请换成业务部门交来的真实待审材料。",
     "",
     forbidHits.length > 0
       ? `业务部门提交的待审草稿中暂含 ${forbidHits.join("、")} 等高频争议表述，尚未完成合规删改。`
@@ -378,7 +413,10 @@ export function draftToTreeSelection(draft: CompiledPlaybookDraft): TreeSelectio
   };
 }
 
-export function buildPackFromCompiledDraft(draft: CompiledPlaybookDraft): LoadedPack {
+export function buildPackFromCompiledDraft(
+  draft: CompiledPlaybookDraft,
+  options: { id?: string; trialMaterial?: TrialMaterial | null } = {},
+): LoadedPack {
   const activeRules = draft.rules.filter((r) => r.enabled);
   if (activeRules.length === 0) {
     throw new Error("请至少保留一条启用的规则卡片");
@@ -394,6 +432,7 @@ export function buildPackFromCompiledDraft(draft: CompiledPlaybookDraft): Loaded
       severity: rule.severity,
       focus: rule.pillar === "crossborder" ? "personal-info" : "absolute-claims",
       patterns: rule.patterns,
+      origin: { doc: rule.sourceDocName, excerpt: rule.sourceExcerpt },
       sources: [
         {
           sourceClass: "official_law",
@@ -413,9 +452,13 @@ export function buildPackFromCompiledDraft(draft: CompiledPlaybookDraft): Loaded
     };
   });
 
-  const sample = synthesizeCompiledSample(draft.companyName, activeRules);
-  const title = `${draft.companyName} · 定制工作流`;
-  const id = "custom-company-tree";
+  // 正式路径：用企业自己提供的待审材料试审；合成样本只作为库层兜底（测试 / 旧数据）。
+  const sample =
+    options.trialMaterial && options.trialMaterial.body.trim()
+      ? { title: options.trialMaterial.title.trim() || "待审材料", body: options.trialMaterial.body }
+      : synthesizeCompiledSample(draft.companyName, activeRules);
+  const title = `${draft.companyName} · 审查工作流`;
+  const id = options.id ?? "custom-company-tree";
 
   return {
     id,
@@ -428,7 +471,7 @@ export function buildPackFromCompiledDraft(draft: CompiledPlaybookDraft): Loaded
       publisher: { name: draft.companyName, url: null },
       license: "MIT",
       version: "0.9.0",
-      practice: `文档逆向编译（${draft.docNames.length} 份）`,
+      practice: `由 ${draft.docNames.length} 份企业制度搭建`,
       jurisdiction: "CN",
       source: null,
       workflows: ["compiled-company-review"],
@@ -465,5 +508,56 @@ export function buildPackFromCompiledDraft(draft: CompiledPlaybookDraft): Loaded
       title: sample.title,
       body: sample.body,
     },
+  };
+}
+
+/** 从一个现成的工作流包（示例模板或已保存工作流）起步，转成可编辑的规则草稿 */
+export function draftFromPack(pack: LoadedPack, companyName?: string): CompiledPlaybookDraft {
+  const rules: CompiledRuleCard[] = pack.checklist.items.map((item, idx) => {
+    const zhihuQuery =
+      item.sources.find((src) => src.sourceClass === "zhihu_community" && src.query)?.query ??
+      `${item.title} 合规`;
+    return {
+      id: `tpl-${idx + 1}-${item.id}`.slice(0, 64),
+      pillar: "custom",
+      title: item.title,
+      prompt: redactArticleNumbers(item.prompt).text,
+      detect: item.detect,
+      severity: item.severity ?? "caution",
+      patterns: [...(item.patterns ?? [])],
+      enabled: true,
+      sourceExcerpt: item.origin?.excerpt ?? redactArticleNumbers(item.prompt).text.slice(0, 88),
+      sourceDocName: item.origin?.doc ?? `示例模板《${pack.manifest.title}》`,
+      zhihuQuery,
+    };
+  });
+  const name = companyName?.trim() || `${pack.manifest.title}（我的版本）`;
+  return {
+    companyName: name,
+    docNames: [`示例模板《${pack.manifest.title}》`],
+    compiledAt: new Date().toISOString(),
+    summaryLine: `以「${pack.manifest.title}」为模板，共 ${rules.length} 条规则`,
+    rules,
+    synthesizedSampleTitle: pack.sample?.title ?? "",
+    synthesizedSampleBody: pack.sample?.body ?? "",
+    sourceDocs: [],
+  };
+}
+
+/** 法务手动新增一条空白规则 */
+export function newBlankRule(detect: CompiledRuleCard["detect"], seq: number): CompiledRuleCard {
+  const label = detect === "problem" ? "禁用表达" : detect === "require" ? "必备表述" : "人工复核";
+  return {
+    id: `manual-${detect}-${Date.now().toString(36)}-${seq}`,
+    pillar: "custom",
+    title: `新的${label}规则`,
+    prompt: detect === "citation" ? "保留人工复核节点，系统不自动放行。" : `按公司口径检查${label}。`,
+    detect,
+    severity: detect === "problem" ? "block" : "caution",
+    patterns: [],
+    enabled: true,
+    sourceExcerpt: "法务手动添加",
+    sourceDocName: "手动添加",
+    zhihuQuery: `${label} 合规 审查`,
   };
 }

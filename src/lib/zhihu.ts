@@ -211,10 +211,10 @@ export async function searchZhihu(
       hits: [
         fixtureSearchHit(
           trimmed,
-          `实时检索失败（${reason}），已改用演示夹具。夹具不编造回答或条号。`,
+          `实时检索失败（${reason}），已改用演示数据。演示数据不编造回答或条号。`,
         ),
       ],
-      note: `知乎搜索失败，已改用演示夹具：${reason}`,
+      note: `知乎搜索失败，已改用演示数据：${reason}`,
       mode: "fixture",
     };
   }
@@ -276,10 +276,10 @@ export async function askZhida(
     return {
       hits: [
         fixtureZhidaHit(
-          `直答调用失败（${reason}）。已改用演示夹具，不生成法律结论。`,
+          `直答调用失败（${reason}）。已改用演示数据，不生成法律结论。`,
         ),
       ],
-      note: `知乎直答失败，已改用演示夹具：${reason}`,
+      note: `知乎直答失败，已改用演示数据：${reason}`,
       mode: "fixture",
     };
   }

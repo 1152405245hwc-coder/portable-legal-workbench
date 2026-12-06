@@ -1,7 +1,7 @@
 export const MANUAL_REVIEW = "未完成自动核验，需人工复核";
 export const DEMO_DISCLAIMER =
   "这是虚构材料上的演示底稿，不构成法律意见，也不能代替律师复核。条号一律不自动确认。";
-export const FIXTURE_LABEL = "演示夹具，非实时检索";
+export const FIXTURE_LABEL = "演示数据，非实时检索";
 
 export type WorkStatus = "block" | "caution" | "pass" | "unverified" | "preview";
 
@@ -9,7 +9,7 @@ export const STATUS_LABEL: Record<WorkStatus, string> = {
   block: "阻断",
   caution: "注意",
   pass: "通过",
-  unverified: "未核验",
+  unverified: "需人工复核",
   preview: "未审查",
 };
 
@@ -54,6 +54,13 @@ export interface ChecklistItem {
   patterns?: string[];
   focus?: RiskFocus;
   sources: ChecklistSource[];
+  /** 规则出处：来自企业自己投入的哪份制度、哪句原文（FDE 溯源） */
+  origin?: RuleOrigin;
+}
+
+export interface RuleOrigin {
+  doc: string;
+  excerpt: string;
 }
 
 export interface ChecklistManifest {
@@ -161,6 +168,13 @@ export interface WorkCard {
   };
   source_anchor: SourceAnchor[];
   artifacts: ArtifactLink[];
+  /** 规则类型：禁用表达 / 必备表述 / 人工复核 */
+  detect?: ChecklistItem["detect"];
+  /** 材料中实际命中的全部词（用于原文高亮） */
+  hits?: string[];
+  /** 规则配置的检查词 */
+  patterns?: string[];
+  origin?: RuleOrigin;
 }
 
 export interface ReviewFinding extends WorkCard {

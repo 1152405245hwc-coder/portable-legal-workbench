@@ -9,7 +9,7 @@ import {
 } from "../src/lib/grill";
 import { renderDocMemo, renderMemo } from "../src/lib/memo";
 import { loadAllPacks, loadPack } from "../src/lib/packs";
-import { buildHighlightedSegments, guidanceFor, validateAllGuidanceSafe } from "../src/lib/guidance";
+import { buildHighlightedSegments, guidanceFor, guidanceForCard, validateAllGuidanceSafe } from "../src/lib/guidance";
 import { reviewLoadedPack } from "../src/lib/review";
 import { buildSeedBlueprint, renderSeedYaml } from "../src/lib/seed";
 import { MANUAL_REVIEW } from "../src/lib/types";
@@ -19,7 +19,15 @@ import {
   compilePolicyDocuments,
   DEMO_POLICY_LIVE_ECOMMERCE,
   DEMO_POLICY_SAAS_NDA,
+  draftFromPack,
 } from "../src/lib/docCompiler";
+import {
+  newWorkflowId,
+  parseWorkflowFile,
+  renderWorkflowFile,
+  workflowToPack,
+  type SavedWorkflow,
+} from "../src/lib/workflowFile";
 import { createConnector, readZhidaText, readZhihuItems } from "../src/lib/zhihu";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -258,5 +266,66 @@ describe("flagship finance showcase & document reverse-engineering compiler", ()
     );
     const saasPack = buildPackFromCompiledDraft(saasDraft);
     expect(saasPack.manifest.title).toContain("SaaS");
+  });
+});
+
+describe("v1.0 FDE workflow model", () => {
+  it("highlights every hit term of a rule, not just the first", async () => {
+    const pack = loadPack("finance-compliance", ROOT);
+    const review = await reviewLoadedPack(pack, { connector: createConnector({ accessSecret: "" }) });
+    const multi = review.findings.find((f) => (f.hits ?? []).length > 1);
+    expect(multi).toBeTruthy();
+    const segments = buildHighlightedSegments(review.sample?.body ?? "", review.findings);
+    for (const term of multi!.hits!) {
+      expect(segments.some((s) => s.findingId === multi!.id && s.text === term)).toBe(true);
+    }
+  });
+
+  it("marks a missing required statement as caution, not unverified", async () => {
+    const pack = loadPack("public-materials", ROOT);
+    const review = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+      customSample: { title: "缺声明", body: "这是一段普通介绍。" },
+    });
+    const required = review.cards.filter((c) => c.detect === "require");
+    expect(required.length).toBeGreaterThan(0);
+    expect(required.every((c) => c.status === "caution")).toBe(true);
+  });
+
+  it("builds a saved workflow from company policy, traces rules to the policy text, and round-trips the file", async () => {
+    const draft = compilePolicyDocuments(DEMO_POLICY_SAAS_NDA.docs, "云栖法务组");
+    const wf: SavedWorkflow = {
+      id: newWorkflowId(),
+      name: "云栖采购审查",
+      draft,
+      trialMaterial: DEMO_POLICY_SAAS_NDA.trialMaterial,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const pack = workflowToPack(wf);
+    expect(pack.id).toBe(wf.id);
+    expect(pack.sample?.body).toBe(DEMO_POLICY_SAAS_NDA.trialMaterial.body);
+    expect(pack.checklist.items.every((i) => i.origin?.doc)).toBe(true);
+
+    const review = await reviewLoadedPack(pack, { connector: createConnector({ accessSecret: "" }) });
+    expect(review.counts.block).toBeGreaterThan(0);
+    const flagged = review.cards.find((c) => c.status === "block")!;
+    expect(guidanceForCard(flagged).plainWhy).toContain("你们的《");
+    // company approval gates fire as manual-review items
+    expect(review.cards.some((c) => c.detect === "citation" && c.status === "unverified")).toBe(true);
+
+    const file = renderWorkflowFile(wf);
+    const back = parseWorkflowFile(file);
+    expect(back.name).toBe("云栖采购审查");
+    expect(back.draft.rules.length).toBe(draft.rules.length);
+    expect(back.trialMaterial.body).toBe(wf.trialMaterial.body);
+    expect(() => parseWorkflowFile("format: other")).toThrow();
+  });
+
+  it("starts a new workflow from a template pack", () => {
+    const pack = loadPack("ai-product-compliance", ROOT);
+    const draft = draftFromPack(pack);
+    expect(draft.rules.length).toBe(pack.checklist.items.length);
+    expect(draft.rules.every((r) => !hasArticleNumber(r.prompt))).toBe(true);
   });
 });

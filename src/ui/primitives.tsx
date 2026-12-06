@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
@@ -62,10 +63,12 @@ export function Button({
       type={props.type ?? "button"}
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer transition-colors duration-150 disabled:opacity-45 disabled:cursor-not-allowed",
+        "group/btn inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-xs" : "h-9.5 px-4 text-[13px]",
-        variant === "primary" && "bg-[#8D2F2A] text-[#FFFDF9] border border-[#8D2F2A] hover:bg-[#73221E] hover:border-[#73221E]",
-        variant === "secondary" && "bg-[#FFFDF9] text-[#1C1915] border border-[#CFC4B2] hover:bg-[#F4EFE6] hover:border-[#B5A792]",
+        variant === "primary" &&
+          "bg-[#8D2F2A] text-[#FFFDF9] border border-[#7A2622] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_2px_rgba(92,26,23,0.25)] hover:bg-[#7A2622] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_3px_10px_-2px_rgba(92,26,23,0.35)]",
+        variant === "secondary" &&
+          "bg-[#FFFDF9] text-[#1C1915] border border-[#D9CFBF] shadow-[0_1px_0_rgba(28,25,21,0.04)] hover:bg-[#F7F2EA] hover:border-[#B5A792]",
         variant === "ghost" && "bg-transparent text-[#4A433A] border border-transparent hover:bg-[#EFE9DF] hover:text-[#1C1915]",
         className,
       )}
@@ -93,9 +96,9 @@ export function SlideOverSheet({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#1C1915]/30 backdrop-blur-[1.5px] transition-opacity duration-200" />
+        <Dialog.Overlay className="sheet-overlay fixed inset-0 z-50 bg-[#1C1915]/20" />
         <Dialog.Content
-          className="fixed top-0 right-0 z-50 flex h-full w-full max-w-[560px] flex-col bg-[#FFFDF9] border-l border-[#E5DDD0] shadow-2xl focus:outline-none"
+          className="sheet-content fixed top-0 right-0 z-50 flex h-full w-full max-w-[560px] flex-col bg-[#FFFDF9] border-l border-[#E5DDD0] shadow-[-24px_0_60px_-30px_rgba(28,25,21,0.35)] focus:outline-none"
         >
           <div className="flex items-start justify-between gap-4 border-b border-[#E5DDD0] px-6 py-4 bg-[#FAF7F2]">
             <div className="min-w-0">
@@ -127,5 +130,84 @@ export function SlideOverSheet({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+
+/** 数字变化时轻轻上浮替换，用于统计数 */
+export function AnimatedCount({ value, className }: { value: number; className?: string }) {
+  return (
+    <span className={cn("relative inline-flex overflow-hidden tabular", className)}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={value}
+          initial={{ y: "70%", opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: "-70%", opacity: 0 }}
+          transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+        >
+          {value}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
+/**
+ * 朱砂印章：盖下时先放大、略旋转，再「压实」并晕开一圈淡墨。
+ * 用于保存工作流、全部通过等「定案」时刻。
+ */
+export function SealStamp({ text, size = 56, className }: { text: string; size?: number; className?: string }) {
+  const chars = Array.from(text).slice(0, 4);
+  const grid = chars.length > 2;
+  return (
+    <motion.span
+      aria-hidden
+      initial={{ scale: 1.9, rotate: -14, opacity: 0 }}
+      animate={{ scale: 1, rotate: -6, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 520, damping: 22, mass: 0.9 }}
+      className={cn("relative inline-grid select-none place-items-center", className)}
+      style={{ width: size, height: size }}
+    >
+      <motion.span
+        initial={{ scale: 0.6, opacity: 0.5 }}
+        animate={{ scale: 1.5, opacity: 0 }}
+        transition={{ duration: 0.7, ease: EASE_OUT_EXPO, delay: 0.08 }}
+        className="absolute inset-0 rounded-md bg-[#8D2F2A]/25 blur-[3px]"
+      />
+      <span
+        className={cn(
+          "relative grid h-full w-full place-items-center rounded-[6px] border-[2.5px] border-[#A3362F] font-serif font-bold leading-none text-[#A3362F]",
+          grid ? "grid-cols-2 gap-0 p-1" : "",
+        )}
+        style={{
+          fontSize: grid ? size * 0.3 : size * 0.36,
+          boxShadow: "inset 0 0 0 2px rgba(163,54,47,0.12)",
+          backgroundColor: "rgba(163,54,47,0.04)",
+        }}
+      >
+        {grid ? chars.map((c, i) => <span key={i} className="grid place-items-center">{c}</span>) : text}
+      </span>
+    </motion.span>
+  );
+}
+
+/** 墨线小插画：一株从书页间长出的芽，用于空状态 */
+export function InkSprout({ className }: { className?: string }) {
+  const draw = (delay: number) => ({
+    initial: { pathLength: 0, opacity: 0 },
+    animate: { pathLength: 1, opacity: 1 },
+    transition: { duration: 0.9, delay, ease: EASE_OUT_EXPO },
+  });
+  return (
+    <svg viewBox="0 0 120 90" className={className} fill="none" aria-hidden>
+      <motion.path d="M14 74 Q60 62 106 74" stroke="#CFC4B2" strokeWidth="1.2" {...draw(0)} />
+      <motion.path d="M22 72 Q40 60 60 70 Q80 60 98 72" stroke="#1C1915" strokeWidth="1.3" {...draw(0.1)} />
+      <motion.path d="M60 70 L60 66" stroke="#1C1915" strokeWidth="1.3" {...draw(0.3)} />
+      <motion.path d="M60 68 C60 52 59 42 60 30" stroke="#1C1915" strokeWidth="1.4" strokeLinecap="round" {...draw(0.4)} />
+      <motion.path d="M60 44 C50 40 44 32 46 24 C54 26 60 34 60 44 Z" stroke="#1C1915" strokeWidth="1.2" fill="#F3E3DF" {...draw(0.7)} />
+      <motion.path d="M60 36 C69 32 76 24 74 16 C66 18 60 26 60 36 Z" stroke="#1C1915" strokeWidth="1.2" fill="#EAE2D3" {...draw(0.85)} />
+      <motion.circle cx="60" cy="28" r="2.6" fill="#8D2F2A" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.2, type: "spring", stiffness: 400, damping: 14 }} />
+    </svg>
   );
 }

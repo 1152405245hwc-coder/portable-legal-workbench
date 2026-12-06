@@ -35,3 +35,13 @@ export function firstHeading(markdown: string, fallback: string): string {
   const line = markdown.split(/\r?\n/).find((row) => row.startsWith("# "));
   return line ? line.replace(/^#\s+/, "").trim() : fallback;
 }
+
+/** 返回材料中出现过的全部检查词（按首次出现位置排序，去重） */
+export function allLiterals(text: string, patterns: string[]): string[] {
+  return patterns
+    .filter((pattern) => pattern && text.includes(pattern))
+    .map((pattern) => ({ pattern, index: text.indexOf(pattern) }))
+    .sort((a, b) => a.index - b.index)
+    .map((hit) => hit.pattern)
+    .filter((pattern, idx, arr) => arr.indexOf(pattern) === idx);
+}
