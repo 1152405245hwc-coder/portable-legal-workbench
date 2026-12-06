@@ -342,21 +342,21 @@ export function App() {
             transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
             className="flex h-screen w-screen overflow-hidden text-[#161310]"
           >
-            {/* Left Study Rail (Deep Obsidian Ink) */}
-            <aside className="study-rail hidden w-[238px] shrink-0 flex-col border-r border-[#2B2621] md:flex">
+            {/* Left Study Rail (Warm Parchment — Harmonious with Xuan Paper) */}
+            <aside className="study-rail hidden w-[238px] shrink-0 flex-col border-r border-[#E2DBD0] md:flex">
               <button
                 type="button"
                 onClick={() => go("landing")}
                 title="回到首页"
-                className="group flex h-15 items-center justify-between border-b border-white/[0.08] px-4 text-left transition-colors hover:bg-white/[0.04] cursor-pointer"
+                className="group flex h-15 items-center justify-between border-b border-[#E2DBD0] px-4 text-left transition-colors hover:bg-[#EBE5DA]/60 cursor-pointer"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <BrandMark tone="dark" size={24} className="transition-transform duration-300 group-hover:scale-105" />
-                  <span className="truncate font-serif text-[14.5px] font-semibold tracking-wide text-[#FAF7F2]">
+                  <BrandMark tone="light" size={24} className="transition-transform duration-300 group-hover:scale-105" />
+                  <span className="truncate font-serif text-[14.5px] font-semibold tracking-wide text-[#2D2926]">
                     可平移法务台
                   </span>
                 </span>
-                <span className="font-mono text-[10.5px] text-[#8C8275]">v1.3</span>
+                <span className="font-mono text-[10.5px] text-[#8A8278]">v1.3</span>
               </button>
 
               <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -372,33 +372,33 @@ export function App() {
                       className={cn(
                         "relative flex w-full items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer",
                         active
-                          ? "font-semibold text-[#FFFDF9]"
-                          : "font-medium text-[#B8AFA3] hover:bg-white/[0.05] hover:text-[#FAF7F2]",
+                          ? "font-semibold text-[#2D2926]"
+                          : "font-medium text-[#6B645C] hover:bg-[#E8E2D6]/60 hover:text-[#2D2926]",
                       )}
                     >
                       {active ? (
                         <motion.span
                           layoutId="nav-pill"
-                          transition={{ type: "spring", stiffness: 460, damping: 38 }}
-                          className="absolute inset-0 rounded-lg border border-white/[0.1] bg-[#25221E]"
+                          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                          className="absolute inset-0 rounded-lg border border-[#DDD5C8] bg-[#FFFFFF] shadow-[0_1px_3px_rgba(45,41,38,0.05)]"
                         />
                       ) : null}
                       {active ? (
                         <span
                           aria-hidden
-                          className="absolute left-0 top-2 bottom-2 w-[2px] rounded-r-full bg-[#FAF8F5]"
+                          className="absolute left-0 top-2 bottom-2 w-[2px] rounded-r-full bg-[#332E29]"
                         />
                       ) : null}
                       <span className="relative flex min-w-0 items-center gap-2.5">
                         <Icon
                           size={15}
                           strokeWidth={1.65}
-                          className={active ? "text-[#FAF8F5]" : "text-[#8E877E]"}
+                          className={active ? "text-[#2D2926]" : "text-[#8A8278]"}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.key === "review" && openCount > 0 ? (
-                        <span className="relative rounded-full bg-[#B43B2E]/25 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F4B6AF]">
+                        <span className="relative rounded-full border border-[#E9C8C4] bg-[#FFFFFF] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#B43B2E]">
                           {openCount}
                         </span>
                       ) : null}
@@ -411,7 +411,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => go("builder")}
-                      className="w-full rounded-lg border border-dashed border-white/[0.15] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-white/[0.35] hover:bg-white/[0.05] hover:text-[#FAF8F5] cursor-pointer"
+                      className="w-full rounded-lg border border-dashed border-[#D3CBBF] bg-[#FAF8F4]/50 px-3 py-2 text-left text-[12px] text-[#6B645C] transition-colors hover:border-[#332E29]/45 hover:bg-[#FFFFFF] hover:text-[#2D2926] cursor-pointer"
                     >
                       + 搭建第一条工作流
                     </button>
@@ -440,20 +440,20 @@ export function App() {
                 </RailSection>
               </nav>
 
-              <div className="border-t border-white/[0.08] p-3">
+              <div className="border-t border-[#E2DBD0] p-3">
                 <button
                   type="button"
                   onClick={() => setConnectorOpen(true)}
-                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-lg border border-[#DDD5C8] bg-[#FAF8F4]/80 px-3 py-2 text-xs transition-colors hover:border-[#BEB5A7] hover:bg-[#FFFFFF] cursor-pointer"
                 >
-                  <span className="font-medium text-[#D6CEC2]">知乎开放平台</span>
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#FAF8F5]">
+                  <span className="font-medium text-[#5C564F]">知乎开放平台</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#2D2926]">
                     <span
                       className={cn(
                         "h-1.5 w-1.5 rounded-full",
                         review?.connector.mode === "live"
-                          ? "bg-[#34D399]"
-                          : "bg-[#9A948C]",
+                          ? "bg-[#2D6A4F]"
+                          : "bg-[#A39B90]",
                       )}
                     />
                     {review?.connector.mode === "live" ? "实时" : "演示"}
@@ -504,7 +504,7 @@ export function App() {
               </header>
 
               {/* Mobile nav */}
-              <div className="flex items-center gap-1 overflow-x-auto border-b border-[#2B2621] bg-[#1B1815] px-3 py-2 md:hidden">
+              <div className="flex items-center gap-1 overflow-x-auto border-b border-[#E2DBD0] bg-[#F2EDE4] px-3 py-2 md:hidden">
                 {NAV.map((item) => (
                   <button
                     key={item.key}
@@ -512,14 +512,14 @@ export function App() {
                     onClick={() => go(item.key)}
                     className={cn(
                       "relative whitespace-nowrap rounded-md px-2.5 py-1 text-xs",
-                      view === item.key ? "font-semibold text-[#FFFDF9]" : "text-[#B8AFA3]",
+                      view === item.key ? "font-semibold text-[#2D2926]" : "text-[#6B645C]",
                     )}
                   >
                     {view === item.key ? (
                       <motion.span
                         layoutId="nav-pill-mobile"
-                        transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                        className="absolute inset-0 rounded-md bg-[#2E2924]"
+                        transition={{ type: "spring", stiffness: 420, damping: 36 }}
+                        className="absolute inset-0 rounded-md border border-[#DDD5C8] bg-[#FFFFFF]"
                       />
                     ) : null}
                     <span className="relative">{item.label}</span>
@@ -654,9 +654,9 @@ function ViewFallback() {
 function RailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="pt-5">
-      <div className="mb-1.5 flex items-center gap-2 px-3 text-[11px] font-medium tracking-wider text-[#8C8275]">
+      <div className="mb-1.5 flex items-center gap-2 px-3 text-[11px] font-medium tracking-wider text-[#8A8278]">
         <span>{title}</span>
-        <span className="h-px flex-1 bg-white/[0.07]" aria-hidden />
+        <span className="h-px flex-1 bg-[#E2DBD0]" aria-hidden />
       </div>
       <div className="space-y-0.5">{children}</div>
     </div>
@@ -682,23 +682,23 @@ function RailItem({
       className={cn(
         "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
         active
-          ? "font-semibold text-[#FFFDF9]"
+          ? "font-semibold text-[#2D2926]"
           : muted
-            ? "text-[#A79E92] hover:bg-white/[0.05] hover:text-[#FAF7F2]"
-            : "text-[#DDD5C9] hover:bg-white/[0.05] hover:text-[#FFFDF9]",
+            ? "text-[#6B645C] hover:bg-[#E8E2D6]/60 hover:text-[#2D2926]"
+            : "text-[#47413B] hover:bg-[#E8E2D6]/60 hover:text-[#2D2926]",
       )}
     >
       {active ? (
         <motion.span
           layoutId="rail-pill"
-          transition={{ type: "spring", stiffness: 520, damping: 40 }}
-          className="absolute inset-0 rounded-lg border border-white/[0.09] bg-white/[0.08]"
+          transition={{ type: "spring", stiffness: 420, damping: 36 }}
+          className="absolute inset-0 rounded-lg border border-[#DDD5C8] bg-[#FFFFFF]"
         />
       ) : null}
       <FileText
         size={13}
         strokeWidth={1.6}
-        className={cn("relative shrink-0", active ? "text-[#FAF8F5]" : "text-[#7A7166]")}
+        className={cn("relative shrink-0", active ? "text-[#2D2926]" : "text-[#9A9288]")}
       />
       <span className="relative truncate">{label}</span>
     </button>

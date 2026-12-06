@@ -786,26 +786,26 @@ export function BuilderView({
         {/* Right Sticky Column: Live X-Ray Studio Panel */}
         <aside className="space-y-4 lg:sticky lg:top-4">
           <div className="overflow-hidden rounded-2xl border border-[#2C2621]/15 bg-[#FFFDF9] shadow-[0_2px_4px_rgba(25,22,19,0.05),0_20px_44px_-28px_rgba(25,22,19,0.34)]">
-            {/* Dark Obsidian Header */}
-            <div className="study-rail px-4 py-4">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#B8AFA3]">
+            {/* Warm Parchment X-Ray Header */}
+            <div className="border-b border-[#E5DFD4] bg-[#F3EEE5]/90 px-4 py-4">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#7D766D]">
                 <span className="inline-flex items-center gap-1.5">
-                  <Eye size={12} className="text-[#D6D0C6]" />
+                  <Eye size={12} className="text-[#5C564F]" />
                   {editing ? "正在编辑 · 实时透视" : "实时试审 X-Ray 透视窗"}
                 </span>
                 <span className="tabular font-mono">{enabledRules.length} 条生效</span>
               </div>
-              <div className="mt-1 truncate font-serif text-[16px] font-semibold text-[#FFFDF9]">
+              <div className="mt-1 truncate font-serif text-[16px] font-semibold text-[#2D2926]">
                 {name.trim() || "未命名工作流"}
               </div>
               <dl className="mt-3 grid grid-cols-3 gap-1.5 text-center">
                 {(["problem", "require", "citation"] as const).map((d) => (
-                  <div key={d} className="rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1.5">
-                    <dt className="flex items-center justify-center gap-1 text-[10.5px] text-[#B8AFA3]">
+                  <div key={d} className="rounded-lg border border-[#E2DBD0] bg-[#FFFFFF]/80 px-2 py-1.5">
+                    <dt className="flex items-center justify-center gap-1 text-[10.5px] text-[#7D766D]">
                       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: DETECT_DOT[d] }} />
                       {DETECT_LABEL[d]}
                     </dt>
-                    <dd className="mt-0.5 text-[15px] font-semibold text-[#FFFDF9]">
+                    <dd className="mt-0.5 text-[15px] font-semibold text-[#2D2926]">
                       <AnimatedCount value={counts[d]} />
                     </dd>
                   </div>

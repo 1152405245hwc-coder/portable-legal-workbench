@@ -118,12 +118,12 @@ export function Button({
         "group/btn inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-xs" : "h-9.5 px-4 text-[13px]",
         variant === "primary" &&
-          "bg-[#161412] text-[#FAF8F5] border border-[#161412] shadow-[0_1px_2px_rgba(22,20,18,0.16)] hover:bg-[#2C2824]",
+          "bg-[#332E29] text-[#FAF8F4] border border-[#2B2723] shadow-[0_1px_2px_rgba(45,41,38,0.12)] hover:bg-[#24201C]",
         variant === "ink" &&
-          "bg-[#161412] text-[#FAF8F5] border border-[#161412] hover:bg-[#2C2824]",
+          "bg-[#332E29] text-[#FAF8F4] border border-[#2B2723] hover:bg-[#24201C]",
         variant === "secondary" &&
-          "bg-[#FFFFFF] text-[#161412] border border-[#DDD7CD] hover:bg-[#F5F2EC] hover:border-[#BEB7AC]",
-        variant === "ghost" && "bg-transparent text-[#57534E] border border-transparent hover:bg-[#F0ECE4] hover:text-[#161412]",
+          "bg-[#FFFFFF] text-[#2D2926] border border-[#DDD6CA] hover:bg-[#F5F1E9] hover:border-[#C2B9AA]",
+        variant === "ghost" && "bg-transparent text-[#5C564F] border border-transparent hover:bg-[#EFEAE0] hover:text-[#2D2926]",
         className,
       )}
     >

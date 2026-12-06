@@ -729,19 +729,19 @@ export function ReviewView({
                     transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#191714] px-3 py-2 text-xs text-[#FAF7F2]">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#DDD5C8] bg-[#FFFFFF] px-3 py-2 text-xs text-[#2D2926]">
                       <div className="flex items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1 font-medium text-[#86EFAC]">
+                        <span className="inline-flex items-center gap-1 font-medium text-[#2D6A4F]">
                           <CheckCircle2 size={13} />
                           已红线试改 {revisedCount} 处
                         </span>
-                        <div className="inline-flex rounded bg-white/[0.08] p-0.5 text-[11px]">
+                        <div className="inline-flex rounded bg-[#F2EDE4] p-0.5 text-[11px]">
                           <button
                             type="button"
                             onClick={() => setDocMode("redline")}
                             className={cn(
                               "rounded px-2 py-0.5 transition-colors cursor-pointer",
-                              docMode === "redline" ? "bg-[#FFFDF9] font-semibold text-[#161310]" : "text-[#CFC6B8]",
+                              docMode === "redline" ? "bg-[#FFFFFF] font-semibold text-[#2D2926] shadow-[0_1px_2px_rgba(45,41,38,0.06)]" : "text-[#6B645C]",
                             )}
                           >
                             红线留痕
@@ -751,7 +751,7 @@ export function ReviewView({
                             onClick={() => setDocMode("clean")}
                             className={cn(
                               "rounded px-2 py-0.5 transition-colors cursor-pointer",
-                              docMode === "clean" ? "bg-[#FFFDF9] font-semibold text-[#161310]" : "text-[#CFC6B8]",
+                              docMode === "clean" ? "bg-[#FFFFFF] font-semibold text-[#2D2926] shadow-[0_1px_2px_rgba(45,41,38,0.06)]" : "text-[#6B645C]",
                             )}
                           >
                             洁本预览
@@ -762,7 +762,7 @@ export function ReviewView({
                         <button
                           type="button"
                           onClick={() => setRevisions({})}
-                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-[#CFC6B8] hover:bg-white/10 hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-[#6B645C] hover:bg-[#F2EDE4] hover:text-[#2D2926] cursor-pointer"
                         >
                           <RotateCcw size={11} />
                           撤销
@@ -770,7 +770,7 @@ export function ReviewView({
                         <button
                           type="button"
                           onClick={commitRevisionsToEngine}
-                          className="inline-flex items-center gap-1 rounded bg-[#FAF8F5] px-2.5 py-1 text-[11.5px] font-medium text-[#161412] transition-colors hover:bg-[#ECE7DF] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded bg-[#332E29] px-2.5 py-1 text-[11.5px] font-medium text-[#FAF8F4] transition-colors hover:bg-[#24201C] cursor-pointer"
                         >
                           <Check size={12} strokeWidth={2.2} />
                           写入并重跑核验
