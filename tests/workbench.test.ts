@@ -1,6 +1,8 @@
 import path from "node:path";
+import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { redactArticleNumbers, hasArticleNumber } from "../src/lib/article";
+import { extractTextFromDocxBuffer, extractTextFromWordXml } from "../src/lib/docx";
 import {
   answersFromSteps,
   buildDynamicAutoPreviewPack,
@@ -327,5 +329,165 @@ describe("v1.0 FDE workflow model", () => {
     const draft = draftFromPack(pack);
     expect(draft.rules.length).toBe(pack.checklist.items.length);
     expect(draft.rules.every((r) => !hasArticleNumber(r.prompt))).toBe(true);
+  });
+
+  it("redacts article numbers in live Zhihu search titles as well as excerpts", () => {
+    const items = readZhihuItems({
+      code: 0,
+      data: {
+        items: [
+          {
+            Title: "如何理解《广告法》第九条对绝对化用语的界定？",
+            Url: "https://www.zhihu.com/question/99",
+            ContentText: "实务讨论涉及第 9 条和第 57 条的裁量尺度",
+            AuthorName: "法务答主",
+          },
+        ],
+      },
+    });
+    expect(items).toHaveLength(1);
+    expect(hasArticleNumber(items[0].title)).toBe(false);
+    expect(hasArticleNumber(items[0].excerpt)).toBe(false);
+  });
+
+  it("supports excludePatterns to prevent false positives in negated sentences while flagging real hits", async () => {
+    const pack = loadPack("finance-compliance", ROOT);
+    // 仅出现否定免责声明时不应触发保本阻断
+    const safeReview = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+      customSample: {
+        title: "免责说明测试",
+        body: "本产品为非保本浮动收益型方案，管理人不承诺保本收益。本材料仅供合格投资者参考。",
+      },
+    });
+    const safeGuarantee = safeReview.cards.find((c) => c.id === "fin-principal-guarantee");
+    expect(safeGuarantee?.status).toBe("pass");
+
+    // 同一文稿既有免责又有违规句时，只命中并高亮违规句
+    const mixedBody = "第一句：管理人不承诺保本收益。第二句：渠道宣传该方案享有保本收益机制。";
+    const mixedReview = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+      customSample: { title: "混合语境测试", body: mixedBody },
+    });
+    const mixedFinding = mixedReview.findings.find((f) => f.id === "fin-principal-guarantee");
+    expect(mixedFinding?.status).toBe("block");
+    expect(mixedFinding?.excerpt).toContain("第二句");
+    const segs = buildHighlightedSegments(mixedBody, mixedReview.findings);
+    const guaranteeMarks = segs.filter((s) => s.findingId === "fin-principal-guarantee");
+    expect(guaranteeMarks).toHaveLength(1);
+  });
+
+  it("compiles unquoted Chinese policy prose and safely redacts article numbers in filenames", async () => {
+    const draft = compilePolicyDocuments(
+      [
+        {
+          name: "广告法第9条内部红线.md",
+          content: [
+            "1. 严禁对外宣传全网第一、绝对安全或零风险。",
+            "2. 推广落地页必须写明风险提示、不构成投资建议。",
+            "3. 涉及达人代言合作的，需提交法务部审批。",
+          ].join("\n"),
+        },
+      ],
+      "星海合规部",
+    );
+    const problemRule = draft.rules.find((r) => r.detect === "problem");
+    const requireRule = draft.rules.find((r) => r.detect === "require");
+    expect(problemRule?.patterns).toEqual(expect.arrayContaining(["全网第一", "绝对安全", "零风险"]));
+    expect(requireRule?.patterns).toEqual(expect.arrayContaining(["风险提示", "不构成投资建议"]));
+
+    const wf: SavedWorkflow = {
+      id: newWorkflowId(),
+      name: "星海推广审查",
+      draft,
+      trialMaterial: { title: "测试稿", body: "这款产品绝对安全，欢迎立即下单。" },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const review = await reviewLoadedPack(workflowToPack(wf), {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    expect(review.counts.block + review.counts.caution).toBeGreaterThan(0);
+
+    // 审查底稿应包含制度出处、改稿建议和统一口径「需人工复核」
+    const md = renderMemo(review, "counsel");
+    const doc = renderDocMemo(review, "counsel");
+    expect(md).toContain("规则出处（企业制度）");
+    expect(md).toContain("建议怎么改");
+    expect(md).toContain("需人工复核");
+    expect(doc).toContain("规则出处");
+    expect(doc).toContain("需人工复核");
+  });
+
+  it("extracts text from deflated .docx Word archives and ignores deleted tracked changes", async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body>
+          <w:p><w:r><w:t>1. 严禁宣传「保本保收益」&amp;「稳赚不赔」。</w:t></w:r></w:p>
+          <w:p><w:del><w:r><w:delText>已删除的旧条文</w:delText></w:r></w:del><w:r><w:t>2. 必须附带「不构成投资建议」。</w:t></w:r></w:p>
+        </w:body>
+      </w:document>`;
+    expect(extractTextFromWordXml(xml)).toContain("「保本保收益」&「稳赚不赔」");
+    expect(extractTextFromWordXml(xml)).not.toContain("已删除的旧条文");
+
+    // 构造标准 deflated ZIP（含 EOCD + Central Directory + Local Header）
+    const entryName = Buffer.from("word/document.xml", "utf8");
+    const rawXml = Buffer.from(xml, "utf8");
+    const deflated = deflateRawSync(rawXml);
+
+    const lfh = Buffer.alloc(30 + entryName.length);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(8, 8); // deflate
+    lfh.writeUInt32LE(deflated.length, 18);
+    lfh.writeUInt32LE(rawXml.length, 22);
+    lfh.writeUInt16LE(entryName.length, 26);
+    entryName.copy(lfh, 30);
+
+    const cdOffset = lfh.length + deflated.length;
+    const cd = Buffer.alloc(46 + entryName.length);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(8, 10); // deflate
+    cd.writeUInt32LE(deflated.length, 20);
+    cd.writeUInt32LE(rawXml.length, 24);
+    cd.writeUInt16LE(entryName.length, 28);
+    cd.writeUInt32LE(0, 42); // local header offset
+    entryName.copy(cd, 46);
+
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(cd.length, 12);
+    eocd.writeUInt32LE(cdOffset, 16);
+
+    const zipBytes = Buffer.concat([lfh, deflated, cd, eocd]);
+    const extracted = await extractTextFromDocxBuffer(zipBytes);
+    expect(extracted).toContain("严禁宣传「保本保收益」&「稳赚不赔」");
+    expect(extracted).toContain("必须附带「不构成投资建议」");
+    expect(extracted).not.toContain("已删除的旧条文");
+  });
+
+  it("tolerates minimal hand-edited .plw.yaml files with missing optional rule metadata", () => {
+    const minimalYaml = `
+format: plw-workflow/v1
+name: 手工精简工作流
+editable:
+  rules:
+    - id: r1
+      title: 禁止保本
+      detect: problem
+      patterns:
+        - 保本
+      excludePatterns:
+        - 不承诺保本
+`;
+    const wf = parseWorkflowFile(minimalYaml);
+    expect(wf.name).toBe("手工精简工作流");
+    expect(wf.draft.rules[0].sourceDocName).toBe("导入的工作流");
+    expect(wf.draft.rules[0].excludePatterns).toEqual(["不承诺保本"]);
+    expect(wf.draft.rules[0].severity).toBe("block");
   });
 });

@@ -1,4 +1,5 @@
 import { assertNoArticleNumbers } from "./article";
+import { findEffectiveMatches } from "./text";
 import type { ReviewFinding, WorkCard, WorkStatus } from "./types";
 
 export interface ItemGuidance {
@@ -206,7 +207,7 @@ export function guidanceForCard(card: WorkCard): ItemGuidance {
 }
 
 function stripExt(name: string): string {
-  return name.replace(/\.(md|markdown|txt)$/i, "");
+  return name.replace(/\.(md|markdown|txt|docx)$/i, "");
 }
 
 export function guidanceFor(id: string, status: WorkStatus): ItemGuidance {
@@ -283,20 +284,15 @@ export function buildHighlightedSegments(
     const hitMatch = f.evidence.rationale.match(/清单命中「([^」]+)」/);
     const terms = f.hits && f.hits.length > 0 ? f.hits : hitMatch?.[1] ? [hitMatch[1]] : [];
     if (terms.length > 0) {
-      for (const term of terms) {
-      let searchFrom = 0;
-      while (searchFrom < body.length) {
-        const idx = body.indexOf(term, searchFrom);
-        if (idx === -1) break;
+      const effective = findEffectiveMatches(body, terms, f.excludePatterns ?? []);
+      for (const m of effective) {
         spans.push({
-          start: idx,
-          end: idx + term.length,
+          start: m.index,
+          end: m.end,
           findingId: f.id,
           status: f.status,
           title: f.title,
         });
-        searchFrom = idx + term.length;
-      }
       }
     } else if (f.id.endsWith("self-citation")) {
       const rx = /第\s*[0-9０-９一二三四五六七八九十百千万零两]+\s*条/g;

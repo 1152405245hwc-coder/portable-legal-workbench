@@ -7,6 +7,15 @@ export default defineConfig({
   base: "./",
   build: {
     outDir: "dist-web",
-    emptyOutDir: true
-  }
+    emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-motion": ["motion"],
+          "vendor-ui": ["@radix-ui/react-dialog", "lucide-react", "sonner"],
+          "vendor-schema": ["yaml", "zod"],
+        },
+      },
+    },
+  },
 });

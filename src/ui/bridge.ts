@@ -89,13 +89,16 @@ export function getBridge(): WorkbenchBridge {
       const baseList = input.includeAutoPreview || input.packId === autoPreview.id ? [...all, autoPreview] : all;
       const packList = input.customPack ? [...baseList, input.customPack] : baseList;
       const packs = packList.map((p) => p.summary);
-      const packId = input.packId || "public-materials";
+      const packId = input.packId || "finance-compliance";
+      const knownBuiltIn = all.find((p) => p.id === packId);
       const pack =
         input.customPack && packId === input.customPack.id
           ? input.customPack
           : packId === autoPreview.id
             ? autoPreview
-            : loadBundledPack(packId);
+            : knownBuiltIn
+              ? loadBundledPack(packId)
+              : all[0] ?? loadBundledPack("public-materials");
       const review = await reviewLoadedPack(pack, {
         connector: createConnector(input.zhihuConfig ?? undefined),
         connectors: input.connectors,

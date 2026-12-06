@@ -83,12 +83,14 @@ export function readZhihuItems(payload: unknown): Array<{ title: string; url: st
       .trim();
     const rawExcerpt =
       rawExcerptFull.length > 180 ? `${rawExcerptFull.slice(0, 180)}…` : rawExcerptFull;
+    const redactedTitle = redactArticleNumbers(title);
     const redacted = redactArticleNumbers(rawExcerpt);
     const author = stringField(row, "AuthorName", "author_name");
+    const anyRedacted = redacted.redacted || redactedTitle.redacted;
     parsed.push({
-      title,
+      title: redactedTitle.text,
       url,
-      excerpt: redacted.redacted
+      excerpt: anyRedacted
         ? `${redacted.text}（直答或摘要中的条号已隐藏，不能当作已核验法条。）`
         : rawExcerpt,
       author: author ?? undefined,

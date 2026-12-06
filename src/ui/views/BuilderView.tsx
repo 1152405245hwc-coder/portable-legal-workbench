@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, CheckCircle2, FileText, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, FileText, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { redactArticleNumbers } from "../../lib/article";
+import {
+  readSupportedDocumentFile,
+  SUPPORTED_DOC_ACCEPT,
+  SUPPORTED_DOC_RE,
+} from "../../lib/docx";
 import {
   compilePolicyDocuments,
   DEMO_POLICY_LIVE_ECOMMERCE,
@@ -24,7 +29,6 @@ import { AnimatedCount, Badge, Button, EASE_OUT_EXPO, cn } from "../primitives";
 import { DETECT_HINT, DETECT_LABEL, ui } from "../theme";
 
 const PASTED_DOC_NAME = "粘贴的制度条文";
-const ACCEPT_RE = /\.(txt|md|markdown)$/i;
 /** 拆解动画时长：足够让人看见「系统在读制度」，又不拖沓 */
 const COMPILE_BEAT_MS = 720;
 
@@ -46,7 +50,9 @@ const DETECT_DOT: Record<CompiledRuleCard["detect"], string> = {
 /** 保存前统一整理：按法务最终确定的检查词重写规则说明，并脱敏任何条号 */
 function normalizeRules(rules: CompiledRuleCard[]): CompiledRuleCard[] {
   return rules.map((rule) => {
-    const doc = rule.sourceDocName.replace(/\.(md|markdown|txt)$/i, "");
+    const doc = redactArticleNumbers(
+      (rule.sourceDocName || "企业制度").replace(/\.(md|markdown|txt|docx)$/i, ""),
+    ).text;
     const words = rule.patterns.join("、");
     const prompt =
       rule.detect === "problem"
@@ -54,11 +60,13 @@ function normalizeRules(rules: CompiledRuleCard[]): CompiledRuleCard[] {
         : rule.detect === "require"
           ? `依据《${doc}》核验材料是否写明：${words}。`
           : `依据《${doc}》保留人工复核节点${words ? `（涉及${words}时触发）` : ""}，系统不自动放行。`;
+    const fallbackQuery = rule.patterns[0] ? `${rule.patterns[0]} 合规 风险` : `${rule.title || "合规"} 审查`;
     return {
       ...rule,
-      title: rule.title.trim() || "未命名规则",
+      title: redactArticleNumbers(rule.title.trim() || "未命名规则").text,
       prompt: redactArticleNumbers(prompt).text,
-      zhihuQuery: rule.patterns[0] ? `${rule.patterns[0]} 合规 风险` : rule.zhihuQuery,
+      excludePatterns: (rule.excludePatterns ?? []).map((p) => p.trim()).filter(Boolean),
+      zhihuQuery: redactArticleNumbers((rule.zhihuQuery || fallbackQuery).trim()).text,
     };
   });
 }
@@ -67,14 +75,27 @@ function docsSig(docs: PolicyDocumentInput[]): string {
   return docs.map((d) => `${d.name}:${d.content.length}:${d.content.slice(0, 40)}`).join("|");
 }
 
-async function readDroppedFiles(list: FileList | File[]): Promise<PolicyDocumentInput[]> {
-  const files = Array.from(list).filter((f) => ACCEPT_RE.test(f.name)).slice(0, 8);
-  const out: PolicyDocumentInput[] = [];
+async function readDroppedFiles(list: FileList | File[]): Promise<{
+  docs: PolicyDocumentInput[];
+  errors: string[];
+}> {
+  const files = Array.from(list).slice(0, 8);
+  const docs: PolicyDocumentInput[] = [];
+  const errors: string[] = [];
   for (const file of files) {
-    const content = await file.text();
-    if (content.trim()) out.push({ name: file.name, content });
+    if (!SUPPORTED_DOC_RE.test(file.name)) {
+      errors.push(`${file.name}（仅支持 .docx / .txt / .md）`);
+      continue;
+    }
+    try {
+      const parsed = await readSupportedDocumentFile(file);
+      if (parsed) docs.push(parsed);
+      else errors.push(`${file.name}（未读取到正文文字）`);
+    } catch (err) {
+      errors.push(`${file.name}（${err instanceof Error ? err.message : "解析失败"}）`);
+    }
   }
-  return out;
+  return { docs, errors };
 }
 
 export function BuilderView({
@@ -206,24 +227,27 @@ export function BuilderView({
   }
 
   async function addDocs(list: FileList | File[]) {
-    const read = await readDroppedFiles(list);
+    const { docs: read, errors } = await readDroppedFiles(list);
     if (read.length === 0) {
-      toast.error("只支持含文字的 .txt / .md 文件");
+      toast.error(errors[0] || "只支持含文字的 .docx / .txt / .md 文件");
       return;
     }
     touch();
     setDocs((prev) => [...prev.filter((d) => !read.some((r) => r.name === d.name)), ...read]);
     toast.success(`已加入 ${read.length} 份制度，点「拆出规则」开始`);
+    if (errors.length > 0) toast.error(`部分文件未导入：${errors[0]}`);
   }
 
   async function setTrialFromFiles(list: FileList | File[]) {
-    const [first] = await readDroppedFiles(list);
+    const { docs: read, errors } = await readDroppedFiles(list);
+    const [first] = read;
     if (!first) {
-      toast.error("只支持含文字的 .txt / .md 文件");
+      toast.error(errors[0] || "只支持含文字的 .docx / .txt / .md 文件");
       return;
     }
     touch();
-    setTrial({ title: first.name.replace(ACCEPT_RE, ""), body: first.content });
+    setTrial({ title: first.name.replace(SUPPORTED_DOC_RE, ""), body: first.content });
+    toast.success(`已载入待审材料「${first.name}」`);
   }
 
   function dropHandlers(zone: "docs" | "trial") {
@@ -334,7 +358,7 @@ export function BuilderView({
             {...dropHandlers("docs")}
             className={cn("relative -m-3 rounded-2xl p-3 transition-colors", dragOver === "docs" && "drop-active bg-[#FDF6F3]")}
           >
-            <StepHeading n={1} title="投入你们的制度" sub="广告红线、合同审阅要点、外发审批要求……支持多份 .txt / .md，可以直接把文件拖进这里。" />
+            <StepHeading n={1} title="投入你们的制度" sub="广告红线、合同审阅要点、外发审批要求……支持多份 .docx（Word）/ .txt / .md，直接把文件拖进来，纯本地解析不上传。" />
 
             <label className={`${ui.label} mt-4`} htmlFor="wf-name">
               工作流名称
@@ -355,7 +379,7 @@ export function BuilderView({
                 ref={fileRef}
                 type="file"
                 multiple
-                accept=".txt,.md,.markdown"
+                accept={SUPPORTED_DOC_ACCEPT}
                 className="hidden"
                 onChange={(e: ChangeEvent<HTMLInputElement>) => {
                   const files = e.target.files;
@@ -467,7 +491,7 @@ export function BuilderView({
                   <div className="text-center">
                     <Upload size={22} strokeWidth={1.5} className="mx-auto text-[#8D2F2A]" />
                     <p className="mt-2 font-serif text-[15px] text-[#8D2F2A]">松开，把制度放进来</p>
-                    <p className="mt-0.5 text-xs text-[#766D62]">支持 .txt / .md，可一次多份</p>
+                    <p className="mt-0.5 text-xs text-[#766D62]">支持 .docx / .txt / .md，可一次多份</p>
                   </div>
                 </motion.div>
               ) : null}
@@ -562,7 +586,7 @@ export function BuilderView({
               <input
                 ref={trialFileRef}
                 type="file"
-                accept=".txt,.md,.markdown"
+                accept={SUPPORTED_DOC_ACCEPT}
                 className="hidden"
                 onChange={(e) => {
                   const files = e.target.files;
@@ -572,7 +596,7 @@ export function BuilderView({
               />
               <Button size="md" variant="secondary" onClick={() => trialFileRef.current?.click()}>
                 <Upload size={13} strokeWidth={1.6} />
-                上传材料
+                上传材料（Word / TXT / MD）
               </Button>
             </div>
             <textarea
@@ -724,8 +748,11 @@ function RuleEditor({
   onRemove: () => void;
 }) {
   const [term, setTerm] = useState("");
+  const [excludeTerm, setExcludeTerm] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const missingTerms = rule.enabled && rule.detect !== "citation" && rule.patterns.length === 0;
+  const excludePatterns = rule.excludePatterns ?? [];
 
   useEffect(() => {
     if (autoFocus) {
@@ -745,12 +772,31 @@ function RuleEditor({
     setTerm("");
   }
 
+  function addExcludeTerm() {
+    const parts = excludeTerm
+      .split(/[,，、;；\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    onChange({ excludePatterns: Array.from(new Set([...excludePatterns, ...parts])) });
+    setExcludeTerm("");
+  }
+
   function onKey(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       e.preventDefault();
       addTerm();
     } else if (e.key === "Backspace" && !term && rule.patterns.length > 0) {
       onChange({ patterns: rule.patterns.slice(0, -1) });
+    }
+  }
+
+  function onExcludeKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addExcludeTerm();
+    } else if (e.key === "Backspace" && !excludeTerm && excludePatterns.length > 0) {
+      onChange({ excludePatterns: excludePatterns.slice(0, -1) });
     }
   }
 
@@ -864,9 +910,93 @@ function RuleEditor({
           />
         </div>
         {missingTerms ? <p className="mt-1.5 text-xs text-[#9A5B13]">还没有检查词，这条规则不会生效</p> : null}
-        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[#766D62]" title={rule.sourceExcerpt}>
-          <span className="text-[#4A433A]">出自《{rule.sourceDocName}》</span>：{rule.sourceExcerpt}
-        </p>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="min-w-0 flex-1 line-clamp-1 text-xs leading-relaxed text-[#766D62]" title={rule.sourceExcerpt}>
+            <span className="text-[#4A433A]">出自《{rule.sourceDocName}》</span>：{rule.sourceExcerpt}
+          </p>
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((o) => !o)}
+            className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-[#766D62] transition-colors hover:text-[#8D2F2A] cursor-pointer"
+          >
+            <span>
+              {rule.detect === "require" ? "知乎检索词" : "例外词与知乎检索"}
+              {excludePatterns.length > 0 ? `（${excludePatterns.length} 项例外）` : ""}
+            </span>
+            <ChevronDown
+              size={12}
+              strokeWidth={1.7}
+              className={cn("transition-transform duration-200", advancedOpen && "rotate-180")}
+            />
+          </button>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {advancedOpen ? (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+              className="overflow-hidden"
+            >
+              <div className="mt-2.5 space-y-2.5 rounded-lg border border-[#EAE2D5] bg-[#FAF7F2]/80 p-3">
+                {rule.detect !== "require" ? (
+                  <div>
+                    <div className="text-[11.5px] font-medium text-[#4A433A]">
+                      例外排除词（可选）
+                      <span className="ml-1.5 font-normal text-[#766D62]">
+                        同一句出现这些词时不拦截，例如「不承诺保本」「非保本」
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {excludePatterns.map((ex) => (
+                        <span
+                          key={ex}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#DCE8E0] bg-[#EFF8F3] py-0.5 pl-2 pr-1 text-xs text-[#1E6B47]"
+                        >
+                          {ex}
+                          <button
+                            type="button"
+                            aria-label={`删除例外词 ${ex}`}
+                            onClick={() => onChange({ excludePatterns: excludePatterns.filter((x) => x !== ex) })}
+                            className="rounded p-0.5 text-[#1E6B47]/70 hover:bg-[#DCE8E0] hover:text-[#1E6B47] cursor-pointer"
+                          >
+                            <X size={11} />
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        aria-label="添加例外排除词"
+                        value={excludeTerm}
+                        onChange={(e) => setExcludeTerm(e.target.value)}
+                        onKeyDown={onExcludeKey}
+                        onBlur={addExcludeTerm}
+                        placeholder="+ 输入例外语境，回车添加"
+                        className="h-6 min-w-[140px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-[#FFFDF9] px-2 text-xs text-[#1C1915] placeholder:text-[#9A9083] focus:border-solid focus:border-[#1E6B47] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div>
+                  <label className="block text-[11.5px] font-medium text-[#4A433A]">
+                    知乎实务检索词
+                    <span className="ml-1.5 font-normal text-[#766D62]">审查命中时挂靠的知乎讨论查询词</span>
+                  </label>
+                  <input
+                    aria-label="知乎实务检索词"
+                    value={rule.zhihuQuery}
+                    onChange={(e) => onChange({ zhihuQuery: e.target.value })}
+                    placeholder="例如：保本承诺 宣传 合规边界"
+                    className="mt-1 h-7 w-full rounded-md border border-[#E5DDD0] bg-[#FFFDF9] px-2 text-xs text-[#1C1915] placeholder:text-[#9A9083] focus:border-[#8D2F2A] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </div>
     </motion.div>
   );

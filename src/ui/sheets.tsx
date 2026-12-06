@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { ArrowUpRight, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { readSupportedDocumentFile, SUPPORTED_DOC_ACCEPT, SUPPORTED_DOC_RE } from "../lib/docx";
 import { guidanceForCard } from "../lib/guidance";
 import { STATUS_LABEL, type ReviewResult, type WorkCard, type ZhihuRuntimeConfig } from "../lib/types";
 import { Badge, Button, SlideOverSheet } from "./primitives";
@@ -25,13 +27,30 @@ export function MaterialEditorSheet({
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
+  async function loadFile(file: File) {
+    if (!SUPPORTED_DOC_RE.test(file.name)) {
+      toast.error("只支持 .docx（Word）/ .txt / .md 文件");
+      return;
+    }
+    try {
+      const parsed = await readSupportedDocumentFile(file);
+      if (!parsed) {
+        toast.error("文件中没有读到正文文字");
+        return;
+      }
+      setTitle(parsed.name.replace(SUPPORTED_DOC_RE, ""));
+      setBody(parsed.content);
+      toast.success(`已读取「${parsed.name}」`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "读取文件失败");
+    }
+  }
+
   async function handleDrop(e: DragEvent) {
     e.preventDefault();
     setDragging(false);
-    const file = Array.from(e.dataTransfer.files).find((f) => /\.(md|markdown|txt)$/i.test(f.name));
-    if (!file) return;
-    setTitle(file.name.replace(/\.(md|markdown|txt)$/i, ""));
-    setBody(await file.text());
+    const file = Array.from(e.dataTransfer.files)[0];
+    if (file) await loadFile(file);
   }
 
   useEffect(() => {
@@ -44,10 +63,7 @@ export function MaterialEditorSheet({
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
-    const text = await file.text();
-    setTitle(file.name.replace(/\.(md|markdown|txt)$/i, ""));
-    setBody(text);
+    if (file) await loadFile(file);
   }
 
   return (
@@ -62,13 +78,13 @@ export function MaterialEditorSheet({
             <input
               ref={fileRef}
               type="file"
-              accept=".txt,.md,.markdown,text/plain,text/markdown"
+              accept={SUPPORTED_DOC_ACCEPT}
               className="hidden"
               onChange={(e) => void handleFile(e)}
             />
             <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
               <Upload size={13} strokeWidth={1.6} />
-              上传 .txt / .md
+              上传 .docx / .txt / .md
             </Button>
           </div>
           <div className="flex gap-2">
@@ -109,7 +125,7 @@ export function MaterialEditorSheet({
         className={`${ui.input} font-serif text-[14px] leading-[1.9] ${dragging ? "drop-active bg-[#FDF6F3]" : ""}`}
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        placeholder="粘贴业务部门交来的宣传稿、合同条款、对外函件……也可以把 .txt / .md 文件拖到这里。"
+        placeholder="粘贴业务部门交来的宣传稿、合同条款、对外函件……也可以把 .docx / .txt / .md 文件拖到这里。"
       />
       <p className="mt-1.5 text-right text-[11.5px] tabular text-[#766D62]">{body.length} 字</p>
     </SlideOverSheet>
@@ -218,6 +234,14 @@ export function ConnectorSheet({
   const [secret, setSecret] = useState(current?.accessSecret ?? "");
   const [apiBase, setApiBase] = useState(current?.apiBase ?? "https://developer.zhihu.com");
   const [model, setModel] = useState(current?.zhidaModel ?? "zhida-fast-1p5");
+
+  useEffect(() => {
+    if (open) {
+      setSecret(current?.accessSecret ?? "");
+      setApiBase(current?.apiBase ?? "https://developer.zhihu.com");
+      setModel(current?.zhidaModel ?? "zhida-fast-1p5");
+    }
+  }, [open, current]);
 
   return (
     <SlideOverSheet

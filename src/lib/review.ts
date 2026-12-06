@@ -1,5 +1,5 @@
-import { assertNoArticleNumbers, hasArticleNumber } from "./article";
-import { allLiterals, earliestLiteral, firstHeading, sentenceAt } from "./text";
+import { assertNoArticleNumbers, hasArticleNumber, redactArticleNumbers } from "./article";
+import { earliestLiteral, findEffectiveMatches, firstHeading, sentenceAt } from "./text";
 import {
   MANUAL_REVIEW,
   SOURCE_CLASS_LABEL,
@@ -225,16 +225,17 @@ async function findingForItem(
   if (item.detect === "citation" && item.origin) {
     // 企业制度里的人工复核节点：配置了触发词时，命中才提醒；未配置触发词时，每份材料都提醒。
     const patterns = item.patterns ?? [];
-    const hit = patterns.length > 0 ? earliestLiteral(text, patterns) : null;
+    const matches = patterns.length > 0 ? findEffectiveMatches(text, patterns, item.excludePatterns) : [];
+    const hit = matches[0] ?? null;
     if (patterns.length === 0 || hit) {
       status = "unverified";
       excerpt = hit ? sentenceAt(text, hit.index) : `制度要求：${item.origin.excerpt}`;
-      hits = hit ? allLiterals(text, patterns) : [];
+      hits = Array.from(new Set(matches.map((m) => m.pattern)));
       rationale = hit
-        ? `材料涉及「${hit.pattern}」，按制度需要人工复核。未完成自动核验，需人工复核。`
+        ? `材料涉及「${redactArticleNumbers(hit.pattern).text}」，按制度需要人工复核。未完成自动核验，需人工复核。`
         : "制度要求这类材料经人工复核。未完成自动核验，需人工复核。";
     } else {
-      rationale = `材料未涉及「${patterns.join("、")}」，本节点不触发。`;
+      rationale = `材料未涉及「${redactArticleNumbers(patterns.join("、")).text}」，本节点不触发。`;
       excerpt = rationale;
     }
   } else if (item.detect === "citation") {
@@ -249,25 +250,30 @@ async function findingForItem(
       excerpt = "样本里没有自填条号。";
     }
   } else if (item.detect === "problem") {
-    const hit = earliestLiteral(text, item.patterns ?? []);
+    const matches = findEffectiveMatches(text, item.patterns ?? [], item.excludePatterns);
+    const hit = matches[0] ?? null;
     if (hit) {
       status = item.severity ?? "caution";
       excerpt = sentenceAt(text, hit.index);
-      hits = allLiterals(text, item.patterns ?? []);
-      const extra = hits.length > 1 ? `（共命中 ${hits.length} 处：${hits.join("、")}）` : "";
-      rationale = `清单命中「${hit.pattern}」${extra}。请先人工看这一处。这不是违法认定，也没有自动匹配条号。`;
+      hits = Array.from(new Set(matches.map((m) => m.pattern)));
+      const safeHits = hits.map((h) => redactArticleNumbers(h).text);
+      const extra = safeHits.length > 1 ? `（共命中 ${safeHits.length} 处：${safeHits.join("、")}）` : "";
+      rationale = `清单命中「${safeHits[0]}」${extra}。请先人工看这一处。这不是违法认定，也没有自动匹配条号。`;
+    } else if ((item.excludePatterns ?? []).length > 0 && earliestLiteral(text, item.patterns ?? [])) {
+      rationale = `原文虽含相关词句，但属于已配置的例外排除语境（${(item.excludePatterns ?? []).join("、")}），未触发拦截。`;
+      excerpt = rationale;
     }
   } else {
     const hit = earliestLiteral(text, item.patterns ?? []);
     if (hit) {
       status = "pass";
       excerpt = sentenceAt(text, hit.index);
-      rationale = `样本中出现了「${hit.pattern}」。`;
+      rationale = `样本中出现了「${redactArticleNumbers(hit.pattern).text}」。`;
     } else {
       // 缺少必备表述是确定的缺口，标为「注意」；措辞可能不同，所以提示人工确认，而不是笼统的「未核验」。
       status = "caution";
       excerpt = "（材料中没有找到该项要求的表述）";
-      rationale = `材料里没有找到「${(item.patterns ?? []).join("、")}」。请补上，或确认已用其他说法写明。`;
+      rationale = `材料里没有找到「${redactArticleNumbers((item.patterns ?? []).join("、")).text}」。请补上，或确认已用其他说法写明。`;
     }
   }
 
@@ -288,6 +294,7 @@ async function findingForItem(
     detect: item.detect,
     hits,
     patterns: item.patterns ?? [],
+    excludePatterns: item.excludePatterns ?? [],
     origin: item.origin,
   });
 }
@@ -328,6 +335,7 @@ function sealFinding(input: {
   detect?: ChecklistItem["detect"];
   hits?: string[];
   patterns?: string[];
+  excludePatterns?: string[];
   origin?: ChecklistItem["origin"];
 }): ReviewFinding {
   return {
@@ -359,6 +367,7 @@ function sealFinding(input: {
     detect: input.detect,
     hits: input.hits ?? [],
     patterns: input.patterns ?? [],
+    excludePatterns: input.excludePatterns ?? [],
     origin: input.origin,
   };
 }
@@ -376,6 +385,7 @@ function toCard(finding: ReviewFinding): WorkCard {
     detect: finding.detect,
     hits: finding.hits,
     patterns: finding.patterns,
+    excludePatterns: finding.excludePatterns,
     origin: finding.origin,
   };
 }

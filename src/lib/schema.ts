@@ -80,6 +80,7 @@ export const checklistItemSchema = z
     detect: z.enum(["problem", "require", "citation"]),
     severity: z.enum(["block", "caution"]).optional(),
     patterns: z.array(z.string().min(1)).optional(),
+    excludePatterns: z.array(z.string().min(1)).optional(),
     focus: z
       .enum(["absolute-claims", "personal-info", "ai-label", "medical-claims"])
       .optional(),

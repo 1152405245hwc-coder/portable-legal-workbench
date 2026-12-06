@@ -11,6 +11,10 @@ items:
       - "稳赚不赔"
       - "保底回报"
       - "确定性收益"
+    excludePatterns:
+      - "不承诺保本"
+      - "非保本"
+      - "不保证最低收益"
     sources:
       - sourceClass: official_law
         instrument: 国家法律法规数据库

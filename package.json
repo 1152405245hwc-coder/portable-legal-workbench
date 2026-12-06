@@ -1,10 +1,10 @@
 {
   "name": "portable-legal-workbench",
-  "version": "0.9.1",
+  "version": "1.0.0",
   "private": false,
   "license": "MIT",
   "author": "1152405245hwc-coder",
-  "description": "可平移法务台：配置化工作流包 + Grill Me 入驻 + 可追溯知乎依据的合规审查工作台（支持桌面应用与 Web 演示）",
+  "description": "可平移法务台：企业自建法务审查工作流底座（Word/Markdown 制度拆解 + 规则校对 + 可追溯知乎依据 + 桌面与 Web 双端）",
   "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite",
@@ -17,7 +17,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@floating-ui/react": "^0.27.20",
     "@radix-ui/react-dialog": "^1.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "lucide-react": "^1.87.0",

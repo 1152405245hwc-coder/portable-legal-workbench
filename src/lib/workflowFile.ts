@@ -5,7 +5,7 @@ import {
   type CompiledRuleCard,
   type TrialMaterial,
 } from "./docCompiler";
-import { hasArticleNumber } from "./article";
+import { hasArticleNumber, redactArticleNumbers } from "./article";
 import type { LoadedPack } from "./types";
 
 /**
@@ -88,6 +88,7 @@ export function parseWorkflowFile(text: string): SavedWorkflow {
   }
   const rules = Array.isArray(doc.editable?.rules) ? doc.editable!.rules! : [];
   if (rules.length === 0) throw new Error("工作流文件里没有规则");
+  const normalizedRules: CompiledRuleCard[] = [];
   for (const rule of rules) {
     if (!rule?.id || !rule?.title || !["problem", "require", "citation"].includes(rule.detect)) {
       throw new Error("工作流文件中有格式不完整的规则");
@@ -95,11 +96,46 @@ export function parseWorkflowFile(text: string): SavedWorkflow {
     if (hasArticleNumber(rule.prompt ?? "")) {
       throw new Error(`规则「${rule.title}」的说明里含有条号，本台不接收自动条号`);
     }
-    rule.patterns = Array.isArray(rule.patterns) ? rule.patterns.map(String) : [];
-    rule.enabled = rule.enabled !== false;
+    const patterns = Array.isArray(rule.patterns)
+      ? rule.patterns.map((p) => String(p).trim()).filter(Boolean)
+      : [];
+    const excludePatterns = Array.isArray(rule.excludePatterns)
+      ? rule.excludePatterns.map((p) => String(p).trim()).filter(Boolean)
+      : [];
+    const pillar =
+      rule.pillar === "regulation" ||
+      rule.pillar === "judicial" ||
+      rule.pillar === "crossborder" ||
+      rule.pillar === "custom"
+        ? rule.pillar
+        : "custom";
+    const severity =
+      rule.severity === "block" || rule.severity === "caution"
+        ? rule.severity
+        : rule.detect === "problem"
+          ? "block"
+          : "caution";
+    normalizedRules.push({
+      id: String(rule.id),
+      pillar,
+      title: redactArticleNumbers(String(rule.title)).text,
+      prompt: String(rule.prompt || `核查「${rule.title}」。`),
+      detect: rule.detect,
+      severity,
+      patterns,
+      excludePatterns,
+      enabled: rule.enabled !== false,
+      sourceDocName: redactArticleNumbers(String(rule.sourceDocName || "导入的工作流")).text,
+      sourceExcerpt: redactArticleNumbers(String(rule.sourceExcerpt || rule.prompt || "导入规则")).text,
+      zhihuQuery: redactArticleNumbers(
+        String(rule.zhihuQuery || (patterns[0] ? `${patterns[0]} 合规 风险` : `${rule.title} 合规`)),
+      ).text,
+    });
   }
   const name = String(doc.name ?? "导入的工作流");
-  const sourceDocs = doc.editable?.source_docs ?? [];
+  const sourceDocs = Array.isArray(doc.editable?.source_docs)
+    ? doc.editable!.source_docs.filter((d) => d && typeof d.name === "string" && typeof d.content === "string")
+    : [];
   const now = new Date().toISOString();
   return {
     id: newWorkflowId(),
@@ -108,8 +144,8 @@ export function parseWorkflowFile(text: string): SavedWorkflow {
       companyName: name,
       docNames: sourceDocs.map((d) => d.name),
       compiledAt: now,
-      summaryLine: `导入的工作流，共 ${rules.length} 条规则`,
-      rules,
+      summaryLine: `导入的工作流，共 ${normalizedRules.length} 条规则`,
+      rules: normalizedRules,
       synthesizedSampleTitle: "",
       synthesizedSampleBody: "",
       sourceDocs,

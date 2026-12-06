@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { ChevronRight, Download, FileSearch, FileText, Layers, Sprout } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Toaster, toast } from "sonner";
@@ -22,10 +22,17 @@ import {
   writeZhihuConfig,
   type ViewKey,
 } from "./store";
-import { BuilderView } from "./views/BuilderView";
 import { LandingPage } from "./views/LandingPage";
-import { LibraryView } from "./views/LibraryView";
-import { ReviewView } from "./views/ReviewView";
+
+const BuilderView = lazy(() =>
+  import("./views/BuilderView").then((m) => ({ default: m.BuilderView })),
+);
+const LibraryView = lazy(() =>
+  import("./views/LibraryView").then((m) => ({ default: m.LibraryView })),
+);
+const ReviewView = lazy(() =>
+  import("./views/ReviewView").then((m) => ({ default: m.ReviewView })),
+);
 
 type WorkView = Exclude<ViewKey, "landing">;
 
@@ -501,6 +508,7 @@ export function App() {
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                   >
+                  <Suspense fallback={<ViewFallback />}>
                   {view === "review" ? (
                     <ReviewView
                       review={review}
@@ -551,6 +559,7 @@ export function App() {
                       onExportBlueprint={() => void exportBlueprint()}
                     />
                   ) : null}
+                  </Suspense>
                   </motion.div>
                   </AnimatePresence>
                 </div>
@@ -591,6 +600,16 @@ export function App() {
         }}
       />
     </MotionConfig>
+  );
+}
+
+function ViewFallback() {
+  return (
+    <div aria-busy aria-label="正在加载视图" className="space-y-4 py-4">
+      <div className="skeleton h-7 w-56" />
+      <div className="skeleton h-4 w-80" />
+      <div className="skeleton mt-6 h-44 w-full rounded-xl" />
+    </div>
   );
 }
 

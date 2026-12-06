@@ -17,6 +17,8 @@ export interface CompiledRuleCard {
   detect: "problem" | "require" | "citation";
   severity: "block" | "caution";
   patterns: string[];
+  /** 例外排除词：同一句出现任意排除词时不触发拦截（如「不承诺保本」） */
+  excludePatterns?: string[];
   enabled: boolean;
   sourceExcerpt: string;
   sourceDocName: string;
@@ -159,6 +161,19 @@ function deriveShortTitle(rawLine: string, index: number, detect: CompiledRuleCa
   return `禁用表达排查 ${index + 1}`;
 }
 
+function extractEnumeratedTerms(clause: string): string[] {
+  const cleaned = clause
+    .replace(/^[：:\s]+/, "")
+    .replace(/(?:等|之类|相关)?(?:表述|字样|措辞|用语|宣传|承诺|条款|声明|内容|说明)?[。；;，,]*$/, "")
+    .trim();
+  if (!cleaned) return [];
+  const rawParts = cleaned
+    .split(/[、/／]|(?:以及|或者|或|及)/)
+    .map((p) => p.replace(/[「」“”"『』()（）《》]/g, "").trim())
+    .filter((p) => p.length >= 2 && p.length <= 22);
+  return Array.from(new Set(rawParts)).slice(0, 6);
+}
+
 function cleanLineForParsing(raw: string): string {
   return redactArticleNumbers(
     raw
@@ -215,37 +230,37 @@ export function compilePolicyDocuments(
       const cleaned = cleanLineForParsing(line);
       const quoted = extractQuotedTerms(cleaned);
 
-      const isGate = /人工复核|人工确认|法务.*确认|负责人.*签|提交法务|审批|备案|核验/.test(cleaned);
-      const isForbid = /严禁|禁止|不得|切勿|禁用|违禁|红线|绝不/.test(cleaned);
-      const isRequire = /必须|应当|须附|须包含|须写明|须排除|标明|告知|包含/.test(cleaned);
+      const isGate = /人工复核|人工确认|法务.*确认|负责人.*签|提交法务|审批|备案|核验|报备|法务.*审核/.test(cleaned);
+      const isForbid = /严禁|禁止|不得|切勿|禁用|违禁|红线|绝不|切忌|避免出现|不可/.test(cleaned);
+      const isRequire = /必须|应当|须附|须包含|须写明|须排除|标明|告知|包含|须注明|需写明|需包含|应附/.test(cleaned);
 
       if (!isGate && !isForbid && !isRequire && quoted.length === 0) {
         continue;
       }
 
       // Split mixed forbid+require sentences cleanly so mandatory disclosures aren't misread as forbidden phrases
-      const forbidSegment = cleaned.split(/[，,](?:必须|应当|须附|须包含|须写明|标明|告知)/)[0] ?? cleaned;
+      const forbidSegment = cleaned.split(/[，,](?:必须|应当|须附|须包含|须写明|标明|告知|须注明|需写明|需包含|应附)/)[0] ?? cleaned;
       const forbidQuoted = extractQuotedTerms(forbidSegment);
       const forbidPatterns = [...forbidQuoted];
       if (forbidPatterns.length === 0 && isForbid) {
         const afterForbid = forbidSegment
-          .match(/(?:严禁|禁止|不得|切勿|禁用)(?:出现|使用|宣传|承诺)?([^，。,；;]{2,16})/)?.[1]
+          .match(/(?:严禁|禁止|不得|切勿|禁用|切忌|避免出现|不可)(?:对外|公开|口播|在[^，。；;]{1,8}中)?(?:出现|使用|宣传|承诺|约定|签署|提及)?([^，。,；;]{2,40})/)?.[1]
           ?.trim();
         if (afterForbid) {
-          forbidPatterns.push(afterForbid.replace(/[「」“”"]/g, ""));
+          forbidPatterns.push(...extractEnumeratedTerms(afterForbid));
         }
       }
 
-      const reqMatch = cleaned.match(/(?:必须|应当|须附|须包含|须写明|须排除|标明|告知|包含)[\s\S]*$/);
+      const reqMatch = cleaned.match(/(?:必须|应当|须附|须包含|须写明|须排除|标明|告知|包含|须注明|需写明|需包含|应附)[\s\S]*$/);
       const reqSegment = reqMatch?.[0] ?? cleaned;
       const reqQuoted = extractQuotedTerms(reqSegment);
       const requirePatterns = [...reqQuoted];
       if (requirePatterns.length === 0 && isRequire) {
         const afterReq = reqSegment
-          .match(/(?:必须|应当|须附|须包含|须写明|标明|告知|包含)(?:写明|提示)?([^，。,；;]{2,16})/)?.[1]
+          .match(/(?:必须|应当|须附|须包含|须写明|标明|告知|包含|须注明|需写明|需包含|应附)(?:显式|显著|清楚)?(?:写明|提示|标注|注明|披露|附带)?([^，。,；;]{2,40})/)?.[1]
           ?.trim();
         if (afterReq) {
-          requirePatterns.push(afterReq.replace(/[「」“”"]/g, ""));
+          requirePatterns.push(...extractEnumeratedTerms(afterReq));
         }
       }
 
@@ -423,29 +438,35 @@ export function buildPackFromCompiledDraft(
   }
 
   const items: ChecklistItem[] = activeRules.map((rule) => {
-    assertNoArticleNumbers(rule.prompt, `${rule.id}:prompt`);
+    const safePrompt = redactArticleNumbers(rule.prompt).text;
+    const safeTitle = redactArticleNumbers(rule.title).text;
+    const safeDocName = redactArticleNumbers(rule.sourceDocName || "企业制度").text;
+    const safeExcerpt = redactArticleNumbers(rule.sourceExcerpt || safePrompt).text;
+    const safeQuery = redactArticleNumbers(rule.zhihuQuery || `${safeTitle} 合规`).text;
+    assertNoArticleNumbers(safePrompt, `${rule.id}:prompt`);
     return {
       id: rule.id,
-      title: rule.title,
-      prompt: rule.prompt,
+      title: safeTitle,
+      prompt: safePrompt,
       detect: rule.detect,
       severity: rule.severity,
       focus: rule.pillar === "crossborder" ? "personal-info" : "absolute-claims",
       patterns: rule.patterns,
-      origin: { doc: rule.sourceDocName, excerpt: rule.sourceExcerpt },
+      excludePatterns: (rule.excludePatterns ?? []).filter((p) => p.trim().length > 0),
+      origin: { doc: safeDocName, excerpt: safeExcerpt },
       sources: [
         {
           sourceClass: "official_law",
           instrument: "企业导入制度 + 国家法律法规数据库",
-          title: `来源制度《${rule.sourceDocName}》 · 国家法律法规数据库入口`,
+          title: `来源制度《${safeDocName}》 · 国家法律法规数据库入口`,
           url: "https://flk.npc.gov.cn/",
-          note: `依据导入片段：${rule.sourceExcerpt}。现行生效文本请通过官方法规库人工核对，本台不填写条号。`,
+          note: `依据导入片段：${safeExcerpt}。现行生效文本请通过官方法规库人工核对，本台不填写条号。`,
         },
         {
           sourceClass: "zhihu_community",
           title: "知乎实务讨论（社区依据，不是法条）",
-          url: `https://www.zhihu.com/search?type=content&q=${encodeURIComponent(rule.zhihuQuery)}`,
-          query: rule.zhihuQuery,
+          url: `https://www.zhihu.com/search?type=content&q=${encodeURIComponent(safeQuery)}`,
+          query: safeQuery,
           note: "社区实务讨论帮助补充合规语境对照。",
         },
       ],
@@ -470,7 +491,7 @@ export function buildPackFromCompiledDraft(
       description: draft.summaryLine,
       publisher: { name: draft.companyName, url: null },
       license: "MIT",
-      version: "0.9.0",
+      version: "1.0.0",
       practice: `由 ${draft.docNames.length} 份企业制度搭建`,
       jurisdiction: "CN",
       source: null,
@@ -482,7 +503,7 @@ export function buildPackFromCompiledDraft(
       description: title,
       license: "MIT",
       metadata: {
-        version: "0.9.0",
+        version: "1.0.0",
         author: draft.companyName,
         language: "Chinese",
         "mike-display-name": title,
@@ -501,7 +522,7 @@ export function buildPackFromCompiledDraft(
       practice: `${PILLAR_LABEL_ZH.regulation}与${PILLAR_LABEL_ZH.judicial}`,
       jurisdiction: "CN",
       engine: "full",
-      version: "0.9.0",
+      version: "1.0.0",
       sampleTitle: sample.title,
     },
     sample: {
@@ -525,6 +546,7 @@ export function draftFromPack(pack: LoadedPack, companyName?: string): CompiledP
       detect: item.detect,
       severity: item.severity ?? "caution",
       patterns: [...(item.patterns ?? [])],
+      excludePatterns: [...(item.excludePatterns ?? [])],
       enabled: true,
       sourceExcerpt: item.origin?.excerpt ?? redactArticleNumbers(item.prompt).text.slice(0, 88),
       sourceDocName: item.origin?.doc ?? `示例模板《${pack.manifest.title}》`,
@@ -555,6 +577,7 @@ export function newBlankRule(detect: CompiledRuleCard["detect"], seq: number): C
     detect,
     severity: detect === "problem" ? "block" : "caution",
     patterns: [],
+    excludePatterns: [],
     enabled: true,
     sourceExcerpt: "法务手动添加",
     sourceDocName: "手动添加",

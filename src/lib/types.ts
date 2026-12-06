@@ -52,6 +52,8 @@ export interface ChecklistItem {
   detect: "problem" | "require" | "citation";
   severity?: "block" | "caution";
   patterns?: string[];
+  /** 例外排除词：同一句中出现任意排除词时，不触发本条禁用拦截（例如「不承诺保本」） */
+  excludePatterns?: string[];
   focus?: RiskFocus;
   sources: ChecklistSource[];
   /** 规则出处：来自企业自己投入的哪份制度、哪句原文（FDE 溯源） */
@@ -174,6 +176,8 @@ export interface WorkCard {
   hits?: string[];
   /** 规则配置的检查词 */
   patterns?: string[];
+  /** 规则配置的例外排除词 */
+  excludePatterns?: string[];
   origin?: RuleOrigin;
 }
 

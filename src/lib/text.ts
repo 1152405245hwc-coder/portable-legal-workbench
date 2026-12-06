@@ -45,3 +45,41 @@ export function allLiterals(text: string, patterns: string[]): string[] {
     .map((hit) => hit.pattern)
     .filter((pattern, idx, arr) => arr.indexOf(pattern) === idx);
 }
+
+export interface LiteralMatch {
+  index: number;
+  end: number;
+  pattern: string;
+}
+
+/**
+ * 查找所有有效命中位置：若同一句内出现任一 excludePatterns（如「不承诺保本」「非保本」），
+ * 则忽略该处命中，避免否定语境或免责声明被误判为违规。
+ */
+export function findEffectiveMatches(
+  text: string,
+  patterns: string[],
+  excludePatterns: string[] = [],
+): LiteralMatch[] {
+  const cleanExcludes = excludePatterns.map((e) => e.trim()).filter(Boolean);
+  const matches: LiteralMatch[] = [];
+
+  for (const rawPattern of patterns) {
+    const pattern = rawPattern.trim();
+    if (!pattern) continue;
+    let searchFrom = 0;
+    while (searchFrom < text.length) {
+      const idx = text.indexOf(pattern, searchFrom);
+      if (idx === -1) break;
+      const sentence = sentenceAt(text, idx);
+      const excluded = cleanExcludes.some((ex) => sentence.includes(ex));
+      if (!excluded) {
+        matches.push({ index: idx, end: idx + pattern.length, pattern });
+      }
+      searchFrom = idx + pattern.length;
+    }
+  }
+
+  matches.sort((a, b) => a.index - b.index || b.end - a.end);
+  return matches;
+}

@@ -38,7 +38,7 @@ export function buildSeedBlueprint(
       name: "材料接入槽",
       layer: "输入",
       currentState: "ready",
-      currentBinding: "界面粘贴、.txt/.md 上传、内置虚构样本",
+      currentBinding: "界面粘贴、.docx/.txt/.md 本地上传、内置虚构样本",
       enterpriseTarget: "企业 OA / 飞书 / 钉钉审批流 / 共享文件夹监听",
       contractSummary: "IntakeDocument { title, body, sourceType, isFictional }",
     },
@@ -84,7 +84,7 @@ export function buildSeedBlueprint(
   ];
 
   return {
-    seedVersion: "0.6.0",
+    seedVersion: "1.0.0",
     soilName: workspace?.roleLabel ? `${soilName} · ${workspace.roleLabel}` : soilName,
     industry: workspace?.customPreviewIndustry ?? activePackId,
     activePackId,
