@@ -119,53 +119,44 @@ export function LibraryView({
                     exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.18 } }}
                     className={cn(
                       ui.card,
-                      "group p-4 transition-[border-color,box-shadow] duration-300 hover:border-[#CFC3B0] hover:shadow-[0_18px_36px_-26px_rgba(25,22,19,0.45)]",
+                      "group relative overflow-hidden p-4 pl-5 transition-[border-color,box-shadow] duration-300 hover:border-[#1D4459]/40 hover:shadow-[0_14px_30px_-24px_rgba(22,54,72,0.35)]",
                     )}
                   >
-                    <div className="flex items-start gap-3">
-                      <span
-                        aria-hidden
-                        className="grid h-10 w-10 shrink-0 place-items-center rounded-md border-2 border-[#A3362F] bg-[#A3362F]/[0.05] font-serif text-[17px] font-bold text-[#A3362F] transition-transform duration-300 group-hover:-rotate-6"
+                    <span aria-hidden className="absolute bottom-0 left-0 top-0 w-[3px] bg-[#1D4459]" />
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpen(wf.id)}
+                        className="text-left font-serif text-[16px] font-semibold text-[#161310] transition-colors hover:text-[#1D4459] cursor-pointer"
                       >
-                        {Array.from(wf.name.trim())[0] ?? "审"}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpen(wf.id)}
-                            className="text-left font-serif text-[16px] font-semibold text-[#161310] transition-colors hover:text-[#8D2F2A] cursor-pointer"
-                          >
-                            {wf.name}
-                          </button>
-                          <Badge tone="seal">{enabled} 条规则</Badge>
-                        </div>
-                        <div
-                          className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-[#F0EAE0]"
-                          title="禁用表达 / 必备表述 / 人工复核"
-                        >
-                          {counts.map((c, i) =>
-                            c > 0 ? (
-                              <span
-                                key={i}
-                                style={{
-                                  flexGrow: c,
-                                  backgroundColor: ["#B8322C", "#C98A2B", "#9A9083"][i],
-                                  opacity: 0.82,
-                                }}
-                              />
-                            ) : null,
-                          )}
-                        </div>
-                      </div>
+                        {wf.name}
+                      </button>
+                      <Badge tone="indigo">{enabled} 条规则</Badge>
                     </div>
-                    <p className="mt-2.5 pl-[52px] text-xs leading-relaxed text-[#766D62]">
+                    <div
+                      className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#F0EAE0]"
+                      title="禁用表达 / 必备表述 / 人工复核"
+                    >
+                      {counts.map((c, i) =>
+                        c > 0 ? (
+                          <span
+                            key={i}
+                            style={{
+                              flexGrow: c,
+                              backgroundColor: ["#9E2A2B", "#C98A2B", "#9A9083"][i],
+                              opacity: 0.82,
+                            }}
+                          />
+                        ) : null,
+                      )}
+                    </div>
+                    <p className="mt-2.5 text-xs leading-relaxed text-[#766D62]">
                       {wf.draft.docNames.length > 0 ? `来源：${wf.draft.docNames.join("、")}` : "手动搭建"}
-                      <br />
+                      <span className="mx-1.5" aria-hidden>·</span>
                       更新于 {new Date(wf.updatedAt).toLocaleString("zh-CN", { hour12: false })}
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-1.5 pl-[52px]">
-                      <Button size="sm" variant="ink" onClick={() => onOpen(wf.id)}>
+                    <div className="mt-3.5 flex flex-wrap gap-1.5 border-t border-[#F0EAE0] pt-3">
+                      <Button size="sm" variant="primary" onClick={() => onOpen(wf.id)}>
                         <FileSearch size={13} strokeWidth={1.6} />
                         进入修订台
                       </Button>
@@ -232,9 +223,9 @@ export function LibraryView({
                       {t.engine === "preview" ? <Badge tone="unverified">仅清单</Badge> : null}
                     </div>
                   </div>
-                  <h3 className="mt-1.5 font-serif text-[15.5px] font-semibold text-[#161310] group-hover:text-[#8D2F2A]">
-                    {t.manifest.title}
-                  </h3>
+                <h3 className="mt-1.5 font-serif text-[15.5px] font-semibold text-[#161310] group-hover:text-[#1D4459]">
+                  {t.manifest.title}
+                </h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#766D62]">{t.manifest.description}</p>
                   <div
                     className="mt-3 flex h-1 w-full overflow-hidden rounded-full bg-[#F0EAE0]"
@@ -259,7 +250,7 @@ export function LibraryView({
                   <button
                     type="button"
                     onClick={() => onOpen(t.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#161310] transition-colors hover:text-[#8D2F2A] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4459] transition-colors hover:text-[#163648] cursor-pointer"
                   >
                     {t.engine === "preview" ? "查看清单" : "进入修订台"}
                     <ArrowUpRight size={13} strokeWidth={1.7} />
@@ -322,7 +313,7 @@ export function LibraryView({
               <tbody className="divide-y divide-[#E8E0D3]">
                 {blueprint.slots.map((slot) => (
                   <tr key={slot.id}>
-                    <td className="px-3 py-2.5 font-medium text-[#8D2F2A]">{slot.layer}</td>
+                    <td className="px-3 py-2.5 font-medium text-[#1D4459]">{slot.layer}</td>
                     <td className="px-3 py-2.5 font-semibold text-[#161310]">{slot.name}</td>
                     <td className="px-3 py-2.5 text-[#4A433A]">{slot.currentBinding}</td>
                     <td className="px-3 py-2.5 text-xs text-[#766D62]">{slot.enterpriseTarget}</td>

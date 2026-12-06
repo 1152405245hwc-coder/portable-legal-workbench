@@ -11,7 +11,7 @@ import {
   type SavedWorkflow,
 } from "../lib/workflowFile";
 import { getBridge } from "./bridge";
-import { Button, EASE_OUT_EXPO, cn } from "./primitives";
+import { BrandMark, Button, EASE_OUT_EXPO, cn } from "./primitives";
 import { CardDetailSheet, ConnectorSheet, MaterialEditorSheet } from "./sheets";
 import {
   readLastLocation,
@@ -342,7 +342,7 @@ export function App() {
             className="flex h-screen w-screen overflow-hidden text-[#161310]"
           >
             {/* Left Study Rail (Deep Obsidian Ink) */}
-            <aside className="study-rail hidden w-[244px] shrink-0 flex-col border-r border-[#2B2621] md:flex">
+            <aside className="study-rail hidden w-[238px] shrink-0 flex-col border-r border-[#2B2621] md:flex">
               <button
                 type="button"
                 onClick={() => go("landing")}
@@ -350,16 +350,12 @@ export function App() {
                 className="group flex h-15 items-center justify-between border-b border-white/[0.08] px-4 text-left transition-colors hover:bg-white/[0.04] cursor-pointer"
               >
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#9E302B] font-serif text-xs font-bold text-[#FFFDF9] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:-rotate-6">
-                    审
-                  </span>
+                  <BrandMark tone="dark" size={24} className="transition-transform duration-300 group-hover:scale-105" />
                   <span className="truncate font-serif text-[14.5px] font-semibold tracking-wide text-[#FAF7F2]">
                     可平移法务台
                   </span>
                 </span>
-                <span className="rounded border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-[#B8AFA3]">
-                  v1.1
-                </span>
+                <span className="font-mono text-[10.5px] text-[#8C8275]">v1.2</span>
               </button>
 
               <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -382,26 +378,26 @@ export function App() {
                       {active ? (
                         <motion.span
                           layoutId="nav-pill"
-                          transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                          className="absolute inset-0 rounded-lg border border-white/[0.11] bg-[#29241F] shadow-[inset_0_1px_0_rgba(255,253,249,0.08),0_4px_12px_-4px_rgba(0,0,0,0.5)]"
+                          transition={{ type: "spring", stiffness: 460, damping: 38 }}
+                          className="absolute inset-0 rounded-lg border border-white/[0.1] bg-[#25221E]"
                         />
                       ) : null}
                       {active ? (
                         <span
                           aria-hidden
-                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#D95B52]"
+                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#68A4BF]"
                         />
                       ) : null}
                       <span className="relative flex min-w-0 items-center gap-2.5">
                         <Icon
                           size={15}
-                          strokeWidth={1.7}
-                          className={active ? "text-[#E5736B]" : "text-[#9A9083]"}
+                          strokeWidth={1.65}
+                          className={active ? "text-[#7BB4CE]" : "text-[#9A9083]"}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.key === "review" && openCount > 0 ? (
-                        <span className="relative rounded-full bg-[#9E302B]/30 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F6B3AD] ring-1 ring-[#D95B52]/35">
+                        <span className="relative rounded-full bg-[#9E2A2B]/30 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F6B3AD] ring-1 ring-[#D95B52]/30">
                           {openCount}
                         </span>
                       ) : null}
@@ -414,7 +410,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => go("builder")}
-                      className="w-full rounded-lg border border-dashed border-white/[0.16] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-[#D95B52]/60 hover:bg-white/[0.05] hover:text-[#FFFDF9] cursor-pointer"
+                      className="w-full rounded-lg border border-dashed border-white/[0.15] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-[#68A4BF]/60 hover:bg-white/[0.05] hover:text-[#FFFDF9] cursor-pointer"
                     >
                       + 搭建第一条工作流
                     </button>
@@ -447,7 +443,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setConnectorOpen(true)}
-                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-[#68A4BF]/40 hover:bg-white/[0.06] cursor-pointer"
                 >
                   <span className="font-medium text-[#D6CEC2]">知乎开放平台</span>
                   <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#FAF7F2]">
@@ -456,7 +452,7 @@ export function App() {
                         "h-1.5 w-1.5 rounded-full",
                         review?.connector.mode === "live"
                           ? "bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-                          : "bg-[#E2A857]",
+                          : "bg-[#68A4BF]",
                       )}
                     />
                     {review?.connector.mode === "live" ? "实时" : "演示"}
@@ -467,16 +463,16 @@ export function App() {
 
             {/* Main */}
             <div className="paper-canvas flex min-w-0 flex-1 flex-col overflow-hidden">
-              <header className="relative flex h-15 shrink-0 items-center justify-between gap-3 border-b border-[#E3DACE] bg-[#FAF7F2]/85 px-4 backdrop-blur-md sm:px-8">
+              <header className="relative flex h-15 shrink-0 items-center justify-between gap-3 border-b border-[#E4DCD0] bg-[#FAF7F2]/85 px-4 backdrop-blur-md sm:px-8">
                 {loading ? <span className="ink-progress" aria-hidden /> : null}
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => go("landing")}
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#8D2F2A] font-serif text-xs font-bold text-[#FFFDF9] md:hidden"
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-md hover:bg-[#EFE9DF] md:hidden"
                     aria-label="回到首页"
                   >
-                    审
+                    <BrandMark tone="light" size={22} />
                   </button>
                   <span className="shrink-0 font-serif text-[15px] font-semibold text-[#161310]">{pageTitle}</span>
                   {view === "review" && review ? (
@@ -634,9 +630,9 @@ export function App() {
         toastOptions={{
           classNames: {
             toast:
-              "!rounded-xl !border !border-[#E5DDD0] !bg-[#FFFDF9] !text-[#1C1915] !shadow-[0_12px_32px_-12px_rgba(28,25,21,0.28)] !font-sans !text-[13px] paper-grain",
-            icon: "!text-[#8D2F2A]",
-            error: "!border-[#F5C2C2]",
+              "!rounded-xl !border !border-[#E4DCD0] !bg-[#FFFDF9] !text-[#161310] !shadow-[0_12px_32px_-12px_rgba(25,22,19,0.24)] !font-sans !text-[13px] paper-grain",
+            icon: "!text-[#1D4459]",
+            error: "!border-[#F3C5C5]",
           },
         }}
       />
@@ -701,7 +697,7 @@ function RailItem({
       <FileText
         size={13}
         strokeWidth={1.6}
-        className={cn("relative shrink-0", active ? "text-[#E5736B]" : "text-[#7A7166]")}
+        className={cn("relative shrink-0", active ? "text-[#7BB4CE]" : "text-[#7A7166]")}
       />
       <span className="relative truncate">{label}</span>
     </button>

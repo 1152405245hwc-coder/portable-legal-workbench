@@ -171,7 +171,7 @@ export function CardDetailSheet({
           {card.status !== "pass" ? (
             <>
               <div className="mt-4 text-xs font-medium text-[#766D62]">建议怎么改</div>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[#8D2F2A]">{guide.suggestion}</p>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-[#1D4459]">{guide.suggestion}</p>
             </>
           ) : null}
 

@@ -11,16 +11,68 @@ export type BadgeTone =
   | "success"
   | "unverified"
   | "seal"
+  | "indigo"
   | "neutral";
 
 const TONE_CLASS: Record<BadgeTone, string> = {
-  danger: "bg-[#FDF2F2] text-[#9B2226] border border-[#F5C2C2]",
+  danger: "bg-[#FDF2F2] text-[#9E2A2B] border border-[#F3C5C5]",
   warning: "bg-[#FEF7EA] text-[#9A5B13] border border-[#F0D5A8]",
   success: "bg-[#EFF8F3] text-[#1E6B47] border border-[#BCE2CE]",
   unverified: "bg-[#F3F1EC] text-[#57534E] border border-dashed border-[#BDB5A7]",
-  seal: "bg-[#F9ECEA] text-[#8D2F2A] border border-[#E8C9C5]",
-  neutral: "bg-[#F4EFE6] text-[#4A433A] border border-[#E5DDD0]",
+  seal: "bg-[#EEF4F7] text-[#1D4459] border border-[#C9DCE6]",
+  indigo: "bg-[#EEF4F7] text-[#1D4459] border border-[#C9DCE6]",
+  neutral: "bg-[#F4EFE6] text-[#4A433A] border border-[#E4DCD0]",
 };
+
+/** 极简几何品牌线稿标（展开书卷 × 嫩芽，呼应首页手绘插画，取代生硬汉字方块） */
+export function BrandMark({
+  tone = "light",
+  size = 24,
+  className,
+}: {
+  tone?: "light" | "dark";
+  size?: number;
+  className?: string;
+}) {
+  const stroke = tone === "dark" ? "#FAF7F2" : "#161310";
+  const accent = tone === "dark" ? "#68A4BF" : "#1D4459";
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 28 28"
+      fill="none"
+      aria-hidden
+      className={cn("shrink-0", className)}
+    >
+      <path
+        d="M4.5 21.5 Q9.2 18.2 14 20.5 Q18.8 18.2 23.5 21.5"
+        stroke={stroke}
+        strokeWidth="1.45"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 20.5 V9.5"
+        stroke={stroke}
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14 14.5 C10.4 13.4 8.2 10.6 8.8 7.6 C11.8 8.2 13.8 10.8 14 14.5 Z"
+        stroke={stroke}
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M14 12.2 C17.6 11.1 19.8 8.3 19.2 5.3 C16.2 5.9 14.2 8.5 14 12.2 Z"
+        stroke={stroke}
+        strokeWidth="1.25"
+        strokeLinejoin="round"
+      />
+      <circle cx="14" cy="23.2" r="1.6" fill={accent} />
+    </svg>
+  );
+}
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -66,11 +118,11 @@ export function Button({
         "group/btn inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-xs" : "h-9.5 px-4 text-[13px]",
         variant === "primary" &&
-          "bg-[#8D2F2A] text-[#FFFDF9] border border-[#75231F] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_6px_-1px_rgba(92,26,23,0.32)] hover:bg-[#7A2622] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_14px_-4px_rgba(92,26,23,0.42)]",
+          "bg-[#1D4459] text-[#FFFDF9] border border-[#163648] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-2px_rgba(22,54,72,0.3)] hover:bg-[#163648] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_14px_-4px_rgba(22,54,72,0.4)]",
         variant === "ink" &&
-          "bg-[#1B1815] text-[#FAF7F2] border border-[#14110F] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_6px_-1px_rgba(25,22,19,0.28)] hover:bg-[#2B2621]",
+          "bg-[#191714] text-[#FAF7F2] border border-[#13110F] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_2px_6px_-2px_rgba(25,22,19,0.24)] hover:bg-[#2A2621]",
         variant === "secondary" &&
-          "bg-[#FFFDF9] text-[#161310] border border-[#D4C9B8] shadow-[0_1px_2px_rgba(25,22,19,0.04)] hover:bg-[#F7F2EA] hover:border-[#B5A792]",
+          "bg-[#FFFDF9] text-[#161310] border border-[#D8CEC0] hover:bg-[#F7F2EA] hover:border-[#B8AC9A]",
         variant === "ghost" && "bg-transparent text-[#4A433A] border border-transparent hover:bg-[#EFE9DF] hover:text-[#161310]",
         className,
       )}
@@ -156,39 +208,26 @@ export function AnimatedCount({ value, className }: { value: number; className?:
 }
 
 /**
- * 朱砂印章：盖下时先放大、略旋转，再「压实」并晕开一圈淡墨。
- * 用于保存工作流、全部通过等「定案」时刻。
+ * 极细精致线框放行印记：仅保留给「全部阻断清零 / 审校通过」的高光时刻。
  */
-export function SealStamp({ text, size = 56, className }: { text: string; size?: number; className?: string }) {
-  const chars = Array.from(text).slice(0, 4);
-  const grid = chars.length > 2;
+export function SealStamp({ text, size = 48, className }: { text: string; size?: number; className?: string }) {
   return (
     <motion.span
       aria-hidden
-      initial={{ scale: 1.9, rotate: -14, opacity: 0 }}
-      animate={{ scale: 1, rotate: -6, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 520, damping: 22, mass: 0.9 }}
-      className={cn("relative inline-grid select-none place-items-center", className)}
-      style={{ width: size, height: size }}
+      initial={{ scale: 1.35, rotate: -8, opacity: 0 }}
+      animate={{ scale: 1, rotate: -3, opacity: 1 }}
+      transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+      className={cn("relative inline-flex select-none items-center justify-center", className)}
+      style={{ minWidth: size * 1.45, height: size * 0.64 }}
     >
-      <motion.span
-        initial={{ scale: 0.6, opacity: 0.5 }}
-        animate={{ scale: 1.5, opacity: 0 }}
-        transition={{ duration: 0.7, ease: EASE_OUT_EXPO, delay: 0.08 }}
-        className="absolute inset-0 rounded-md bg-[#8D2F2A]/25 blur-[3px]"
-      />
       <span
-        className={cn(
-          "relative grid h-full w-full place-items-center rounded-[6px] border-[2.5px] border-[#A3362F] font-serif font-bold leading-none text-[#A3362F]",
-          grid ? "grid-cols-2 gap-0 p-1" : "",
-        )}
+        className="relative inline-flex h-full w-full items-center justify-center gap-1 rounded-[4px] border border-[#1E6B47]/70 bg-[#EFF8F3]/75 px-2.5 font-serif font-semibold tracking-[0.18em] text-[#1E6B47]"
         style={{
-          fontSize: grid ? size * 0.3 : size * 0.36,
-          boxShadow: "inset 0 0 0 2px rgba(163,54,47,0.12)",
-          backgroundColor: "rgba(163,54,47,0.04)",
+          fontSize: Math.max(11, Math.round(size * 0.27)),
+          boxShadow: "inset 0 0 0 2px #FFFDF9, inset 0 0 0 3px rgba(30,107,71,0.28)",
         }}
       >
-        {grid ? chars.map((c, i) => <span key={i} className="grid place-items-center">{c}</span>) : text}
+        {text}
       </span>
     </motion.span>
   );
