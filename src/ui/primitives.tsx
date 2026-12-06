@@ -15,16 +15,16 @@ export type BadgeTone =
   | "neutral";
 
 const TONE_CLASS: Record<BadgeTone, string> = {
-  danger: "bg-[#FDF2F2] text-[#9E2A2B] border border-[#F3C5C5]",
-  warning: "bg-[#FEF7EA] text-[#9A5B13] border border-[#F0D5A8]",
-  success: "bg-[#EFF8F3] text-[#1E6B47] border border-[#BCE2CE]",
-  unverified: "bg-[#F3F1EC] text-[#57534E] border border-dashed border-[#BDB5A7]",
-  seal: "bg-[#EEF4F7] text-[#1D4459] border border-[#C9DCE6]",
-  indigo: "bg-[#EEF4F7] text-[#1D4459] border border-[#C9DCE6]",
-  neutral: "bg-[#F4EFE6] text-[#4A433A] border border-[#E4DCD0]",
+  danger: "bg-[#FFFFFF] text-[#B43B2E] border border-[#E9C8C4]",
+  warning: "bg-[#FFFFFF] text-[#78531A] border border-[#E6D7BE]",
+  success: "bg-[#FFFFFF] text-[#2D6A4F] border border-[#CBE0D5]",
+  unverified: "bg-[#FAF8F5] text-[#57534E] border border-dashed border-[#CBC4B9]",
+  seal: "bg-[#F3F0EA] text-[#161412] border border-[#E5E0D8]",
+  indigo: "bg-[#F3F0EA] text-[#161412] border border-[#E5E0D8]",
+  neutral: "bg-[#FAF8F5] text-[#57534E] border border-[#E6E1D8]",
 };
 
-/** 极简几何品牌线稿标（展开书卷 × 嫩芽，呼应首页手绘插画，取代生硬汉字方块） */
+/** 极简几何品牌线稿标（展开书卷 × 嫩芽，纯单色墨线） */
 export function BrandMark({
   tone = "light",
   size = 24,
@@ -34,8 +34,8 @@ export function BrandMark({
   size?: number;
   className?: string;
 }) {
-  const stroke = tone === "dark" ? "#FAF7F2" : "#161310";
-  const accent = tone === "dark" ? "#68A4BF" : "#1D4459";
+  const stroke = tone === "dark" ? "#FAF8F5" : "#161412";
+  const accent = "#B43B2E";
   return (
     <svg
       width={size}
@@ -118,12 +118,12 @@ export function Button({
         "group/btn inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-xs" : "h-9.5 px-4 text-[13px]",
         variant === "primary" &&
-          "bg-[#1D4459] text-[#FFFDF9] border border-[#163648] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_2px_6px_-2px_rgba(22,54,72,0.3)] hover:bg-[#163648] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_6px_14px_-4px_rgba(22,54,72,0.4)]",
+          "bg-[#161412] text-[#FAF8F5] border border-[#161412] shadow-[0_1px_2px_rgba(22,20,18,0.16)] hover:bg-[#2C2824]",
         variant === "ink" &&
-          "bg-[#191714] text-[#FAF7F2] border border-[#13110F] shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_2px_6px_-2px_rgba(25,22,19,0.24)] hover:bg-[#2A2621]",
+          "bg-[#161412] text-[#FAF8F5] border border-[#161412] hover:bg-[#2C2824]",
         variant === "secondary" &&
-          "bg-[#FFFDF9] text-[#161310] border border-[#D8CEC0] hover:bg-[#F7F2EA] hover:border-[#B8AC9A]",
-        variant === "ghost" && "bg-transparent text-[#4A433A] border border-transparent hover:bg-[#EFE9DF] hover:text-[#161310]",
+          "bg-[#FFFFFF] text-[#161412] border border-[#DDD7CD] hover:bg-[#F5F2EC] hover:border-[#BEB7AC]",
+        variant === "ghost" && "bg-transparent text-[#57534E] border border-transparent hover:bg-[#F0ECE4] hover:text-[#161412]",
         className,
       )}
     >
@@ -221,10 +221,10 @@ export function SealStamp({ text, size = 48, className }: { text: string; size?:
       style={{ minWidth: size * 1.45, height: size * 0.64 }}
     >
       <span
-        className="relative inline-flex h-full w-full items-center justify-center gap-1 rounded-[4px] border border-[#1E6B47]/70 bg-[#EFF8F3]/75 px-2.5 font-serif font-semibold tracking-[0.18em] text-[#1E6B47]"
+        className="relative inline-flex h-full w-full items-center justify-center gap-1 rounded-[4px] border border-[#161412]/70 bg-[#FFFFFF] px-2.5 font-serif font-semibold tracking-[0.18em] text-[#161412]"
         style={{
           fontSize: Math.max(11, Math.round(size * 0.27)),
-          boxShadow: "inset 0 0 0 2px #FFFDF9, inset 0 0 0 3px rgba(30,107,71,0.28)",
+          boxShadow: "inset 0 0 0 2px #FFFFFF, inset 0 0 0 3px rgba(22,20,18,0.2)",
         }}
       >
         {text}

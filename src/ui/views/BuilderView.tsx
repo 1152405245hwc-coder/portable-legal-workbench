@@ -43,9 +43,9 @@ const PASTED_DOC_NAME = "粘贴的制度条文";
 const COMPILE_BEAT_MS = 680;
 
 const DETECT_DOT: Record<CompiledRuleCard["detect"], string> = {
-  problem: "#B8322C",
-  require: "#C98A2B",
-  citation: "#9A9083",
+  problem: "#B43B2E",
+  require: "#B87D28",
+  citation: "#9A948C",
 };
 
 /** 保存前统一整理：按法务最终确定的检查词重写规则说明，并脱敏任何条号 */
@@ -451,7 +451,7 @@ export function BuilderView({
           {/* Step 1: Tactile Folio Intake */}
           <section
             {...dropHandlers("docs")}
-            className={cn("relative -m-3 rounded-2xl p-3 transition-colors", dragOver === "docs" && "drop-active bg-[#F2F7FA]")}
+            className={cn("relative -m-3 rounded-2xl p-3 transition-colors", dragOver === "docs" && "drop-active bg-[#F5F2EC]")}
           >
             <StepHeading
               n={1}
@@ -516,21 +516,21 @@ export function BuilderView({
                   onClick={() => loadPreset(DEMO_POLICY_LIVE_ECOMMERCE)}
                   className={cn(
                     ui.card,
-                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#1D4459]/45 hover:bg-[#F7FAFC] cursor-pointer",
+                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#161412]/45 hover:bg-[#FAF8F5] cursor-pointer",
                   )}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#9E2A2B]" />
-                      <span className="font-serif text-[13.5px] font-semibold text-[#161310] group-hover:text-[#1D4459]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#161412]" />
+                      <span className="font-serif text-[13.5px] font-semibold text-[#161412]">
                         示例制度：直播电商宣传红线
                       </span>
                     </div>
-                    <p className="mt-1 text-[11.5px] text-[#766D62]">
+                    <p className="mt-1 text-[11.5px] text-[#78716C]">
                       2 份制度 + 独立撰写的双十二口播脚本
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-md bg-[#F4EFE6] px-2 py-1 text-[11px] font-medium text-[#4A433A] group-hover:bg-[#1D4459] group-hover:text-white">
+                  <span className="shrink-0 rounded-md bg-[#F3F0EA] px-2 py-1 text-[11px] font-medium text-[#57534E] group-hover:bg-[#161412] group-hover:text-[#FAF8F5]">
                     载入
                   </span>
                 </button>
@@ -541,21 +541,21 @@ export function BuilderView({
                   onClick={() => loadPreset(DEMO_POLICY_SAAS_NDA)}
                   className={cn(
                     ui.card,
-                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#1D4459]/45 hover:bg-[#F7FAFC] cursor-pointer",
+                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#161412]/45 hover:bg-[#FAF8F5] cursor-pointer",
                   )}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#1D4459]" />
-                      <span className="font-serif text-[13.5px] font-semibold text-[#161310] group-hover:text-[#1D4459]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#78716C]" />
+                      <span className="font-serif text-[13.5px] font-semibold text-[#161412]">
                         示例制度：SaaS 采购与保密协议
                       </span>
                     </div>
-                    <p className="mt-1 text-[11.5px] text-[#766D62]">
+                    <p className="mt-1 text-[11.5px] text-[#78716C]">
                       1 份政策 + 供应商数据标注合同
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-md bg-[#F4EFE6] px-2 py-1 text-[11px] font-medium text-[#4A433A] group-hover:bg-[#1D4459] group-hover:text-white">
+                  <span className="shrink-0 rounded-md bg-[#F3F0EA] px-2 py-1 text-[11px] font-medium text-[#57534E] group-hover:bg-[#161412] group-hover:text-[#FAF8F5]">
                     载入
                   </span>
                 </button>
@@ -575,7 +575,7 @@ export function BuilderView({
                       transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                       className="inline-flex items-center gap-1.5 rounded-md border border-[#DFD5C5] bg-[#FFFDF9] py-1 pl-2.5 pr-1.5 text-xs text-[#4A433A] shadow-[0_1px_2px_rgba(25,22,19,0.05)]"
                     >
-                      <FileText size={12} strokeWidth={1.7} className="text-[#1D4459]" />
+                      <FileText size={12} strokeWidth={1.7} className="text-[#57534E]" />
                       {d.name}
                       <button
                         type="button"
@@ -653,11 +653,11 @@ export function BuilderView({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-0 grid place-items-center rounded-2xl bg-[#F2F7FA]/92"
+                  className="pointer-events-none absolute inset-0 grid place-items-center rounded-2xl bg-[#FAF8F5]/92"
                 >
                   <div className="text-center">
-                    <Upload size={22} strokeWidth={1.6} className="mx-auto text-[#1D4459]" />
-                    <p className="mt-2 font-serif text-[15px] font-semibold text-[#1D4459]">松开，把制度卷宗放进来</p>
+                    <Upload size={22} strokeWidth={1.6} className="mx-auto text-[#161412]" />
+                    <p className="mt-2 font-serif text-[15px] font-semibold text-[#161412]">松开，把制度卷宗放进来</p>
                     <p className="mt-0.5 text-xs text-[#766D62]">支持 .docx（Word）/ .txt / .md，可一次多份</p>
                   </div>
                 </motion.div>
@@ -790,7 +790,7 @@ export function BuilderView({
             <div className="study-rail px-4 py-4">
               <div className="flex items-center justify-between gap-2 text-[11px] text-[#B8AFA3]">
                 <span className="inline-flex items-center gap-1.5">
-                  <Eye size={12} className="text-[#7BB4CE]" />
+                  <Eye size={12} className="text-[#D6D0C6]" />
                   {editing ? "正在编辑 · 实时透视" : "实时试审 X-Ray 透视窗"}
                 </span>
                 <span className="tabular font-mono">{enabledRules.length} 条生效</span>
@@ -892,7 +892,7 @@ function ReadinessRow({ ok, label }: { ok: boolean; label: string }) {
       <span
         className={cn(
           "grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px]",
-          ok ? "bg-[#EFF8F3] text-[#1E6B47]" : "bg-[#F4EFE6] text-[#9A9083]",
+          ok ? "bg-[#161412] text-[#FAF8F5]" : "bg-[#F3F0EA] text-[#9A948C]",
         )}
       >
         {ok ? <Check size={10} strokeWidth={2.5} /> : "·"}
@@ -916,7 +916,7 @@ function Stepper({ done }: { done: Record<1 | 2 | 3, boolean> }) {
             <span
               className={cn(
                 "relative grid h-[22px] w-[22px] place-items-center rounded-full text-[11px] font-semibold transition-colors duration-300",
-                done[n] ? "bg-[#1E6B47] text-white" : "border border-[#CFC4B2] bg-[#FFFDF9] text-[#766D62]",
+                done[n] ? "bg-[#161412] text-[#FAF8F5]" : "border border-[#D6D0C6] bg-[#FFFFFF] text-[#78716C]",
               )}
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -944,7 +944,7 @@ function Stepper({ done }: { done: Record<1 | 2 | 3, boolean> }) {
           {i < steps.length - 1 ? (
             <span className="relative mx-3 h-px w-10 overflow-hidden bg-[#DFD5C5] sm:w-14">
               <motion.span
-                className="absolute inset-0 origin-left bg-[#1E6B47]"
+                className="absolute inset-0 origin-left bg-[#161412]"
                 initial={false}
                 animate={{ scaleX: done[n] ? 1 : 0 }}
                 transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
@@ -960,8 +960,8 @@ function Stepper({ done }: { done: Record<1 | 2 | 3, boolean> }) {
 function StepHeading({ n, title, sub }: { n: number; title: string; sub: ReactNode }) {
   return (
     <div>
-      <h2 className="flex items-baseline gap-2.5 font-serif text-[18px] font-bold text-[#14110E]">
-        <span className="font-serif text-[21px] font-normal italic leading-none text-[#1D4459] tabular">{n}</span>
+      <h2 className="flex items-baseline gap-2.5 font-serif text-[18px] font-bold text-[#161412]">
+        <span className="font-serif text-[21px] font-normal italic leading-none text-[#78716C] tabular">{n}</span>
         {title}
       </h2>
       <p className="mt-1 text-[13px] leading-relaxed text-[#766D62]">{sub}</p>
@@ -1063,7 +1063,7 @@ function RuleEditor({
           checked={rule.enabled}
           onChange={() => onChange({ enabled: !rule.enabled })}
           aria-label="启用这条规则"
-          className="h-4 w-4 accent-[#1D4459] cursor-pointer"
+          className="h-4 w-4 accent-[#161412] cursor-pointer"
         />
         <input
           ref={titleRef}
@@ -1139,19 +1139,19 @@ function RuleEditor({
             onKeyDown={onKey}
             onBlur={addTerm}
             placeholder={rule.patterns.length ? "+ 再加一个" : "输入检查词，回车添加"}
-            className="h-6 min-w-[120px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-transparent px-2 text-xs text-[#161310] placeholder:text-[#9A9083] transition-colors focus:border-solid focus:border-[#1D4459] focus:bg-[#FFFDF9] focus:outline-none"
+            className="h-6 min-w-[120px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-transparent px-2 text-xs text-[#161412] placeholder:text-[#9A948C] transition-colors focus:border-solid focus:border-[#161412] focus:bg-[#FFFFFF] focus:outline-none"
           />
         </div>
-        {missingTerms ? <p className="mt-1.5 text-xs text-[#9A5B13]">还没有检查词，这条规则不会生效</p> : null}
+        {missingTerms ? <p className="mt-1.5 text-xs text-[#78531A]">还没有检查词，这条规则不会生效</p> : null}
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="min-w-0 flex-1 line-clamp-1 text-xs leading-relaxed text-[#766D62]" title={rule.sourceExcerpt}>
-            <span className="text-[#4A433A]">出自《{rule.sourceDocName}》</span>：{rule.sourceExcerpt}
+          <p className="min-w-0 flex-1 line-clamp-1 text-xs leading-relaxed text-[#78716C]" title={rule.sourceExcerpt}>
+            <span className="text-[#57534E]">出自《{rule.sourceDocName}》</span>：{rule.sourceExcerpt}
           </p>
           <button
             type="button"
             onClick={() => setAdvancedOpen((o) => !o)}
-            className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-[#766D62] transition-colors hover:text-[#1D4459] cursor-pointer"
+            className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-[#78716C] transition-colors hover:text-[#161412] cursor-pointer"
           >
             <span>
               {rule.detect === "require" ? "知乎检索词" : "例外词与知乎检索"}

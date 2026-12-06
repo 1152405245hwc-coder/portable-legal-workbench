@@ -171,7 +171,7 @@ export function CardDetailSheet({
           {card.status !== "pass" ? (
             <>
               <div className="mt-4 text-xs font-medium text-[#766D62]">建议怎么改</div>
-              <p className="mt-1 text-[13.5px] leading-relaxed text-[#1D4459]">{guide.suggestion}</p>
+              <p className="mt-1 text-[13.5px] leading-relaxed text-[#161412]">{guide.suggestion}</p>
             </>
           ) : null}
 
@@ -197,7 +197,7 @@ export function CardDetailSheet({
                 <button
                   type="button"
                   onClick={() => onOpenUrl(anchor.url)}
-                  className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-[#1E435A] underline decoration-[#1E435A]/35 underline-offset-2 hover:decoration-[#1E435A] cursor-pointer"
+                  className="inline-flex items-center gap-1 text-left text-[13px] font-medium text-[#161412] underline decoration-[#C5BEB4] underline-offset-2 hover:decoration-[#161412] cursor-pointer"
                 >
                   {anchor.title}
                   <ArrowUpRight size={13} strokeWidth={1.6} />

@@ -7,12 +7,12 @@ import type { SavedWorkflow } from "../../lib/workflowFile";
 import { Badge, Button, EASE_OUT_EXPO, InkSprout, cn } from "../primitives";
 import { ui } from "../theme";
 
-const TEMPLATE_ACCENT: Record<string, { color: string; tag: string }> = {
-  "finance-compliance": { color: "#8D2F2A", tag: "金融强监管样板" },
-  "public-materials": { color: "#C98A2B", tag: "品牌与市场宣传" },
-  "ai-product-compliance": { color: "#1E435A", tag: "AI 与数据合规" },
-  "medicine-claims": { color: "#7D7468", tag: "医药清单预览" },
-  "auto-compliance-preview": { color: "#7D7468", tag: "智能汽车预览" },
+const TEMPLATE_TAG: Record<string, string> = {
+  "finance-compliance": "金融强监管样板",
+  "public-materials": "品牌与市场宣传",
+  "ai-product-compliance": "AI 与数据合规",
+  "medicine-claims": "医药清单预览",
+  "auto-compliance-preview": "智能汽车预览",
 };
 
 export function LibraryView({
@@ -119,22 +119,22 @@ export function LibraryView({
                     exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.18 } }}
                     className={cn(
                       ui.card,
-                      "group relative overflow-hidden p-4 pl-5 transition-[border-color,box-shadow] duration-300 hover:border-[#1D4459]/40 hover:shadow-[0_14px_30px_-24px_rgba(22,54,72,0.35)]",
+                      "group relative overflow-hidden p-4 pl-5 transition-colors duration-200 hover:border-[#161412]/35",
                     )}
                   >
-                    <span aria-hidden className="absolute bottom-0 left-0 top-0 w-[3px] bg-[#1D4459]" />
+                    <span aria-hidden className="absolute bottom-0 left-0 top-0 w-[2.5px] bg-[#161412]" />
                     <div className="flex items-start justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => onOpen(wf.id)}
-                        className="text-left font-serif text-[16px] font-semibold text-[#161310] transition-colors hover:text-[#1D4459] cursor-pointer"
+                        className="text-left font-serif text-[16px] font-semibold text-[#161412] transition-colors hover:opacity-75 cursor-pointer"
                       >
                         {wf.name}
                       </button>
-                      <Badge tone="indigo">{enabled} 条规则</Badge>
+                      <Badge tone="neutral">{enabled} 条规则</Badge>
                     </div>
                     <div
-                      className="mt-2.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#F0EAE0]"
+                      className="mt-2.5 flex h-1 w-full overflow-hidden rounded-full bg-[#EFECE6]"
                       title="禁用表达 / 必备表述 / 人工复核"
                     >
                       {counts.map((c, i) =>
@@ -143,8 +143,8 @@ export function LibraryView({
                             key={i}
                             style={{
                               flexGrow: c,
-                              backgroundColor: ["#9E2A2B", "#C98A2B", "#9A9083"][i],
-                              opacity: 0.82,
+                              backgroundColor: ["#B43B2E", "#8A8279", "#CBC4B9"][i],
+                              opacity: 0.85,
                             }}
                           />
                         ) : null,
@@ -194,63 +194,36 @@ export function LibraryView({
 
         <div className="mt-4 grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {templates.map((t) => {
-            const accent = TEMPLATE_ACCENT[t.id] ?? { color: "#8D2F2A", tag: "参考模板" };
-            const counts = (["problem", "require", "citation"] as const).map(
-              (d) => t.checklist.items.filter((i) => i.detect === d).length,
-            );
+            const tag = TEMPLATE_TAG[t.id] ?? "参考模板";
             return (
               <article
                 key={t.id}
                 className={cn(
                   ui.card,
-                  "group relative flex flex-col justify-between overflow-hidden p-4 pl-5 transition-all duration-200 hover:border-[#CFC3B0] hover:shadow-[0_16px_32px_-24px_rgba(25,22,19,0.4)]",
+                  "group flex flex-col justify-between p-4 transition-colors duration-200 hover:border-[#161412]/35",
                 )}
               >
-                <span
-                  aria-hidden
-                  className="absolute bottom-0 left-0 top-0 w-[3.5px]"
-                  style={{ backgroundColor: accent.color }}
-                />
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium" style={{ color: accent.color }}>
-                      {accent.tag}
-                    </span>
+                    <span className="text-[11px] font-medium text-[#78716C]">{tag}</span>
                     <div className="flex items-center gap-1.5">
-                      <span className="font-mono text-[11px] text-[#766D62]">
+                      <span className="font-mono text-[11px] text-[#78716C]">
                         {t.checklist.items.length} 条规则
                       </span>
                       {t.engine === "preview" ? <Badge tone="unverified">仅清单</Badge> : null}
                     </div>
                   </div>
-                <h3 className="mt-1.5 font-serif text-[15.5px] font-semibold text-[#161310] group-hover:text-[#1D4459]">
-                  {t.manifest.title}
-                </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#766D62]">{t.manifest.description}</p>
-                  <div
-                    className="mt-3 flex h-1 w-full overflow-hidden rounded-full bg-[#F0EAE0]"
-                    title="禁用表达 / 必备表述 / 人工复核比例"
-                  >
-                    {counts.map((c, i) =>
-                      c > 0 ? (
-                        <span
-                          key={i}
-                          style={{
-                            flexGrow: c,
-                            backgroundColor: ["#B8322C", "#C98A2B", "#9A9083"][i],
-                            opacity: 0.78,
-                          }}
-                        />
-                      ) : null,
-                    )}
-                  </div>
+                  <h3 className="mt-1.5 font-serif text-[15.5px] font-semibold text-[#161412]">
+                    {t.manifest.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#78716C]">{t.manifest.description}</p>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#F0EAE0] pt-3">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EFECE6] pt-3">
                   <button
                     type="button"
                     onClick={() => onOpen(t.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#1D4459] transition-colors hover:text-[#163648] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#161412] transition-opacity hover:opacity-70 cursor-pointer"
                   >
                     {t.engine === "preview" ? "查看清单" : "进入修订台"}
                     <ArrowUpRight size={13} strokeWidth={1.7} />
@@ -313,7 +286,7 @@ export function LibraryView({
               <tbody className="divide-y divide-[#E8E0D3]">
                 {blueprint.slots.map((slot) => (
                   <tr key={slot.id}>
-                    <td className="px-3 py-2.5 font-medium text-[#1D4459]">{slot.layer}</td>
+                    <td className="px-3 py-2.5 font-medium text-[#161412]">{slot.layer}</td>
                     <td className="px-3 py-2.5 font-semibold text-[#161310]">{slot.name}</td>
                     <td className="px-3 py-2.5 text-[#4A433A]">{slot.currentBinding}</td>
                     <td className="px-3 py-2.5 text-xs text-[#766D62]">{slot.enterpriseTarget}</td>

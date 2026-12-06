@@ -61,7 +61,8 @@ export function App() {
   const templates = useMemo(() => bridge.inspectPacks(), [bridge]);
 
   const [workflows, setWorkflows] = useState<SavedWorkflow[]>(() => readWorkflows());
-  const [view, setView] = useState<ViewKey>(() => readLastLocation()?.view ?? "landing");
+  // 每次打开网页默认先进入介绍首页，不跳过首页直接落入工作台
+  const [view, setView] = useState<ViewKey>("landing");
   const [packId, setPackId] = useState<string>(() => {
     const last = readLastLocation()?.packId;
     const known = last && (readWorkflows().some((w) => w.id === last) || templates.some((t) => t.id === last));
@@ -355,7 +356,7 @@ export function App() {
                     可平移法务台
                   </span>
                 </span>
-                <span className="font-mono text-[10.5px] text-[#8C8275]">v1.2</span>
+                <span className="font-mono text-[10.5px] text-[#8C8275]">v1.3</span>
               </button>
 
               <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
@@ -385,19 +386,19 @@ export function App() {
                       {active ? (
                         <span
                           aria-hidden
-                          className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-[#68A4BF]"
+                          className="absolute left-0 top-2 bottom-2 w-[2px] rounded-r-full bg-[#FAF8F5]"
                         />
                       ) : null}
                       <span className="relative flex min-w-0 items-center gap-2.5">
                         <Icon
                           size={15}
                           strokeWidth={1.65}
-                          className={active ? "text-[#7BB4CE]" : "text-[#9A9083]"}
+                          className={active ? "text-[#FAF8F5]" : "text-[#8E877E]"}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.key === "review" && openCount > 0 ? (
-                        <span className="relative rounded-full bg-[#9E2A2B]/30 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F6B3AD] ring-1 ring-[#D95B52]/30">
+                        <span className="relative rounded-full bg-[#B43B2E]/25 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F4B6AF]">
                           {openCount}
                         </span>
                       ) : null}
@@ -410,7 +411,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => go("builder")}
-                      className="w-full rounded-lg border border-dashed border-white/[0.15] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-[#68A4BF]/60 hover:bg-white/[0.05] hover:text-[#FFFDF9] cursor-pointer"
+                      className="w-full rounded-lg border border-dashed border-white/[0.15] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-white/[0.35] hover:bg-white/[0.05] hover:text-[#FAF8F5] cursor-pointer"
                     >
                       + 搭建第一条工作流
                     </button>
@@ -443,16 +444,16 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setConnectorOpen(true)}
-                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-[#68A4BF]/40 hover:bg-white/[0.06] cursor-pointer"
+                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-white/[0.2] hover:bg-white/[0.06] cursor-pointer"
                 >
                   <span className="font-medium text-[#D6CEC2]">知乎开放平台</span>
-                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#FAF7F2]">
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#FAF8F5]">
                     <span
                       className={cn(
                         "h-1.5 w-1.5 rounded-full",
                         review?.connector.mode === "live"
-                          ? "bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.8)]"
-                          : "bg-[#68A4BF]",
+                          ? "bg-[#34D399]"
+                          : "bg-[#9A948C]",
                       )}
                     />
                     {review?.connector.mode === "live" ? "实时" : "演示"}
@@ -631,8 +632,8 @@ export function App() {
           classNames: {
             toast:
               "!rounded-xl !border !border-[#E4DCD0] !bg-[#FFFDF9] !text-[#161310] !shadow-[0_12px_32px_-12px_rgba(25,22,19,0.24)] !font-sans !text-[13px] paper-grain",
-            icon: "!text-[#1D4459]",
-            error: "!border-[#F3C5C5]",
+            icon: "!text-[#161412]",
+            error: "!border-[#E9C8C4]",
           },
         }}
       />
@@ -697,7 +698,7 @@ function RailItem({
       <FileText
         size={13}
         strokeWidth={1.6}
-        className={cn("relative shrink-0", active ? "text-[#7BB4CE]" : "text-[#7A7166]")}
+        className={cn("relative shrink-0", active ? "text-[#FAF8F5]" : "text-[#7A7166]")}
       />
       <span className="relative truncate">{label}</span>
     </button>

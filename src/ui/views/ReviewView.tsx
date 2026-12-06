@@ -33,11 +33,11 @@ import { badgeToneFor, ui } from "../theme";
 type Filter = WorkStatus | "open";
 
 const STATUS_STRIP: Record<WorkStatus, string> = {
-  block: "#9E2A2B",
-  caution: "#C98A2B",
-  unverified: "#9A9083",
-  pass: "#1E6B47",
-  preview: "#9A9083",
+  block: "#B43B2E",
+  caution: "#B87D28",
+  unverified: "#9A948C",
+  pass: "#2D6A4F",
+  preview: "#9A948C",
 };
 
 /** 原文阅读器：去掉 Markdown 标题符号与加粗符号；首行标题与卡片标题重复时省略 */
@@ -506,10 +506,10 @@ export function ReviewView({
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                { key: "block", label: "阻断", count: liveCounts.block, color: "#9E2A2B" },
-                { key: "caution", label: "注意", count: liveCounts.caution, color: "#C98A2B" },
-                { key: "unverified", label: "需人工复核", count: liveCounts.unverified, color: "#9A9083" },
-                { key: "pass", label: "通过", count: liveCounts.pass, color: "#1E6B47" },
+                { key: "block", label: "阻断", count: liveCounts.block, color: "#B43B2E" },
+                { key: "caution", label: "注意", count: liveCounts.caution, color: "#B87D28" },
+                { key: "unverified", label: "需人工复核", count: liveCounts.unverified, color: "#9A948C" },
+                { key: "pass", label: "通过", count: liveCounts.pass, color: "#2D6A4F" },
               ] as const
             ).map((stat) => {
               const active = filter === stat.key;
@@ -522,20 +522,20 @@ export function ReviewView({
                   className={cn(
                     "relative inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12.5px] transition-colors cursor-pointer",
                     active
-                      ? "border-[#1D4459]/45"
-                      : "border-[#E4DCD0] bg-[#FFFDF9] hover:border-[#C9BDA9]",
+                      ? "border-[#161412]/55"
+                      : "border-[#E6E1D8] bg-[#FFFFFF] hover:border-[#C5BEB4]",
                   )}
                 >
                   {active ? (
                     <motion.span
                       layoutId="filter-pill"
                       transition={{ type: "spring", stiffness: 460, damping: 38 }}
-                      className="absolute inset-0 rounded-lg bg-[#EEF4F7]"
+                      className="absolute inset-0 rounded-lg bg-[#F3F0EA]"
                     />
                   ) : null}
                   <span className="relative h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stat.color }} />
-                  <span className="relative text-[#4A433A]">{stat.label}</span>
-                  <AnimatedCount value={stat.count} className="relative font-semibold text-[#161310]" />
+                  <span className="relative text-[#57534E]">{stat.label}</span>
+                  <AnimatedCount value={stat.count} className="relative font-semibold text-[#161412]" />
                 </button>
               );
             })}
@@ -543,7 +543,7 @@ export function ReviewView({
               <button
                 type="button"
                 onClick={() => setFilter("open")}
-                className="ml-1 text-xs text-[#1D4459] underline underline-offset-2 cursor-pointer"
+                className="ml-1 text-xs text-[#161412] underline underline-offset-2 cursor-pointer"
               >
                 全部待处理
               </button>
@@ -551,17 +551,17 @@ export function ReviewView({
           </div>
 
           {actionableTotal > 0 ? (
-            <div className="flex items-center gap-2 text-xs text-[#766D62]">
+            <div className="flex items-center gap-2 text-xs text-[#78716C]">
               <span>试改进度</span>
-              <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[#EAE2D6]">
+              <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[#ECE7DF]">
                 <motion.span
-                  className="block h-full rounded-full bg-[#1E6B47]"
+                  className="block h-full rounded-full bg-[#161412]"
                   initial={false}
                   animate={{ width: `${progressPct}%` }}
                   transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
                 />
               </span>
-              <span className="font-mono text-[11.5px] font-semibold tabular text-[#161310]">
+              <span className="font-mono text-[11.5px] font-semibold tabular text-[#161412]">
                 {revisedCount}/{actionableTotal}
               </span>
             </div>
@@ -584,7 +584,7 @@ export function ReviewView({
               onClick={() => setMobileTab(tab.key)}
               className={cn(
                 "relative rounded-md px-3.5 py-1 text-[13px] cursor-pointer",
-                mobileTab === tab.key ? "font-semibold text-[#1D4459]" : "text-[#4A433A]",
+                mobileTab === tab.key ? "font-semibold text-[#161412]" : "text-[#57534E]",
               )}
             >
               {mobileTab === tab.key ? (
@@ -704,7 +704,7 @@ export function ReviewView({
             <div className="border-b border-[#E6DFD3] bg-[#F6F2EA]/90 px-5 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="font-mono text-[10.5px] font-semibold tracking-wider text-[#1D4459]">
+                  <span className="font-mono text-[10.5px] font-semibold tracking-wider text-[#78716C]">
                     FOLIO
                   </span>
                   <span className="h-3.5 w-px bg-[#D8CEC0]" aria-hidden />
@@ -770,7 +770,7 @@ export function ReviewView({
                         <button
                           type="button"
                           onClick={commitRevisionsToEngine}
-                          className="inline-flex items-center gap-1 rounded bg-[#1E6B47] px-2.5 py-1 text-[11.5px] font-medium text-white transition-colors hover:bg-[#237B52] cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded bg-[#FAF8F5] px-2.5 py-1 text-[11.5px] font-medium text-[#161412] transition-colors hover:bg-[#ECE7DF] cursor-pointer"
                         >
                           <Check size={12} strokeWidth={2.2} />
                           写入并重跑核验
@@ -833,12 +833,12 @@ export function ReviewView({
               })}
 
               {appendRevisions.length > 0 ? (
-                <div className="mt-4 ml-[60px] space-y-1.5 rounded-lg border border-dashed border-[#86C7A3] bg-[#EFF8F3]/75 px-3.5 py-2.5 font-sans">
-                  <div className="text-[11px] font-semibold text-[#1E6B47]">
+                <div className="mt-4 ml-[60px] space-y-1.5 rounded-lg border border-dashed border-[#CBE0D5] bg-[#FAF8F5] px-3.5 py-2.5 font-sans">
+                  <div className="text-[11px] font-semibold text-[#2D6A4F]">
                     + 拟补全的必备合规提示
                   </div>
                   {appendRevisions.map((rev) => (
-                    <p key={rev.findingId} className="m-0 font-serif text-[13.5px] leading-relaxed text-[#16593A]">
+                    <p key={rev.findingId} className="m-0 font-serif text-[13.5px] leading-relaxed text-[#161412]">
                       <ins className="redline-ins">{rev.replacement}</ins>
                     </p>
                   ))}
@@ -847,12 +847,12 @@ export function ReviewView({
             </div>
 
             {/* Quiet Editorial Zhihu Knowledge Footer */}
-            <div className="border-t border-[#E6DFD3] bg-[#FAF7F2] px-5 py-3.5 text-xs">
+            <div className="border-t border-[#E6E1D8] bg-[#FAF8F5] px-5 py-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#1D4459]" />
-                  <span className="font-serif text-[13px] font-semibold text-[#161310]">知乎实务依据</span>
-                  <span className="text-[11px] text-[#766D62]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#161412]" />
+                  <span className="font-serif text-[13px] font-semibold text-[#161412]">知乎实务依据</span>
+                  <span className="text-[11px] text-[#78716C]">
                     {review.connector.mode === "live" ? "开放平台实时检索" : "站内检索直达"}
                   </span>
                 </div>
@@ -860,7 +860,7 @@ export function ReviewView({
                   <button
                     type="button"
                     onClick={onOpenConnector}
-                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#1D4459] underline decoration-[#1D4459]/35 underline-offset-2 hover:decoration-[#1D4459] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#57534E] underline decoration-[#C5BEB4] underline-offset-2 hover:text-[#161412] cursor-pointer"
                   >
                     <PlugZap size={11} />
                     配置密钥启实时直答
@@ -875,10 +875,10 @@ export function ReviewView({
                       key={topic.query}
                       type="button"
                       onClick={() => onOpenUrl(topic.url)}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#D4E2EA] bg-[#EEF4F7]/80 px-2.5 py-1 text-[11.5px] font-medium text-[#1D4459] transition-colors hover:border-[#1D4459]/55 hover:bg-[#E4EFF5] cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#E2DDD4] bg-[#FFFFFF] px-2.5 py-1 text-[11.5px] font-medium text-[#161412] transition-colors hover:border-[#161412]/45 hover:bg-[#F3F0EA] cursor-pointer"
                     >
                       <span>{topic.query}</span>
-                      <ArrowUpRight size={11} strokeWidth={1.7} />
+                      <ArrowUpRight size={11} strokeWidth={1.7} className="text-[#78716C]" />
                     </button>
                   ))}
                 </div>
@@ -940,7 +940,7 @@ function InlineMicroReviewCard({
       transition={{ duration: 0.32, ease: EASE_OUT_EXPO }}
       className="overflow-hidden font-sans"
     >
-      <div className="my-2.5 ml-[56px] mr-1 rounded-xl border border-[#C9DCE6] bg-[#FFFDF9] p-3.5 shadow-[0_10px_28px_-18px_rgba(22,54,72,0.35)]">
+      <div className="my-2.5 ml-[56px] mr-1 rounded-xl border border-[#DDD7CD] bg-[#FFFFFF] p-3.5 shadow-[0_10px_28px_-18px_rgba(22,20,18,0.22)]">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             {revision ? (
@@ -948,30 +948,30 @@ function InlineMicroReviewCard({
             ) : (
               <Badge tone={badgeToneFor(card.status)}>{STATUS_LABEL[card.status]}</Badge>
             )}
-            <span className="font-serif text-[14px] font-semibold text-[#161310]">{card.title}</span>
+            <span className="font-serif text-[14px] font-semibold text-[#161412]">{card.title}</span>
           </div>
           <button
             type="button"
             aria-label="收起句旁审校卡"
             onClick={onClose}
-            className="rounded p-0.5 text-[#766D62] hover:bg-[#F4EFE6] hover:text-[#161310] cursor-pointer"
+            className="rounded p-0.5 text-[#78716C] hover:bg-[#F3F0EA] hover:text-[#161412] cursor-pointer"
           >
             <X size={14} />
           </button>
         </div>
 
-        <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#4A433A]">
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#57534E]">
           {revision ? `已模拟改为：「${revision.replacement}」` : guide.plainWhy}
         </p>
 
         {card.origin ? (
-          <div className="mt-2 border-l-2 border-[#1D4459]/35 pl-2.5 text-[11.5px] leading-relaxed text-[#4A433A]">
-            <span className="font-medium text-[#161310]">《{card.origin.doc}》</span>：
+          <div className="mt-2 border-l-2 border-[#D6D0C6] pl-2.5 text-[11.5px] leading-relaxed text-[#57534E]">
+            <span className="font-medium text-[#161412]">《{card.origin.doc}》</span>：
             「{card.origin.excerpt.replace(/[。；;]+$/, "")}」
           </div>
         ) : null}
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFE9DF] pt-2.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE6] pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {suggestion ? (
               revision ? (
@@ -979,14 +979,14 @@ function InlineMicroReviewCard({
                   <button
                     type="button"
                     onClick={() => setCustomOpen((v) => !v)}
-                    className="rounded-md border border-[#D8CEC0] bg-[#FFFDF9] px-2.5 py-1 text-[11.5px] font-medium text-[#4A433A] hover:border-[#1D4459]/45 cursor-pointer"
+                    className="rounded-md border border-[#DDD7CD] bg-[#FFFFFF] px-2.5 py-1 text-[11.5px] font-medium text-[#57534E] hover:border-[#161412]/45 cursor-pointer"
                   >
                     调整措辞
                   </button>
                   <button
                     type="button"
                     onClick={onUndoRevision}
-                    className="rounded-md px-2 py-1 text-[11.5px] font-medium text-[#9E2A2B] hover:bg-[#FDF2F2] cursor-pointer"
+                    className="rounded-md px-2 py-1 text-[11.5px] font-medium text-[#B43B2E] hover:bg-[#FAF0EE] cursor-pointer"
                   >
                     撤销试改
                   </button>
@@ -996,7 +996,7 @@ function InlineMicroReviewCard({
                   <button
                     type="button"
                     onClick={() => onApplyRevision(suggestion)}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#1D4459] px-2.5 py-1 text-[11.5px] font-medium text-[#FFFDF9] transition-colors hover:bg-[#163648] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#161412] px-2.5 py-1 text-[11.5px] font-medium text-[#FAF8F5] transition-colors hover:bg-[#2C2824] cursor-pointer"
                   >
                     <Wand2 size={11} />
                     一键红线试改
@@ -1004,7 +1004,7 @@ function InlineMicroReviewCard({
                   <button
                     type="button"
                     onClick={() => setCustomOpen((v) => !v)}
-                    className="rounded-md border border-[#D8CEC0] bg-[#FFFDF9] px-2 py-1 text-[11.5px] text-[#4A433A] hover:border-[#1D4459]/45 cursor-pointer"
+                    className="rounded-md border border-[#DDD7CD] bg-[#FFFFFF] px-2 py-1 text-[11.5px] text-[#57534E] hover:border-[#161412]/45 cursor-pointer"
                   >
                     自拟措辞
                   </button>
@@ -1018,7 +1018,7 @@ function InlineMicroReviewCard({
               <button
                 type="button"
                 onClick={() => onOpenUrl(zhihuAnchor.url)}
-                className="inline-flex items-center gap-0.5 font-medium text-[#1D4459] underline decoration-[#1D4459]/35 underline-offset-2 hover:decoration-[#1D4459] cursor-pointer"
+                className="inline-flex items-center gap-0.5 font-medium text-[#161412] underline decoration-[#C5BEB4] underline-offset-2 hover:decoration-[#161412] cursor-pointer"
               >
                 知乎实务
                 <ArrowUpRight size={11} />
@@ -1027,7 +1027,7 @@ function InlineMicroReviewCard({
             <button
               type="button"
               onClick={onInspect}
-              className="font-medium text-[#4A433A] underline decoration-[#CFC4B2] underline-offset-2 hover:text-[#161310] cursor-pointer"
+              className="font-medium text-[#57534E] underline decoration-[#D6D0C6] underline-offset-2 hover:text-[#161412] cursor-pointer"
             >
               全部 {card.source_anchor.length} 条依据
             </button>
@@ -1045,7 +1045,7 @@ function InlineMicroReviewCard({
                   applyCustom();
                 }
               }}
-              className="h-8 min-w-0 flex-1 rounded-md border border-[#D8CEC0] bg-[#FAF7F2] px-2.5 text-xs text-[#161310] focus:border-[#1D4459] focus:bg-[#FFFDF9] focus:outline-none"
+              className="h-8 min-w-0 flex-1 rounded-md border border-[#DDD7CD] bg-[#FAF8F5] px-2.5 text-xs text-[#161412] focus:border-[#161412] focus:bg-[#FFFFFF] focus:outline-none"
               placeholder="输入拟改写的合规表述…"
             />
             <Button size="sm" variant="primary" onClick={applyCustom}>
@@ -1095,17 +1095,17 @@ function DirectoryRow({
       className={cn(
         "relative cursor-pointer scroll-mt-4 py-3.5 pl-5 pr-4 transition-colors duration-200",
         revision
-          ? "bg-[#F4FBF7]/80"
+          ? "bg-[#FAF8F5]"
           : selected
-            ? "bg-[#F2F7FA]"
-            : "hover:bg-[#FAF6F0]",
+            ? "bg-[#F5F2EC]"
+            : "hover:bg-[#FAF8F5]",
       )}
     >
       <span
         aria-hidden
         className="absolute bottom-2.5 left-0 top-2.5 w-[2.5px] rounded-r-full transition-all duration-300"
         style={{
-          backgroundColor: selected && !revision ? "#1D4459" : STATUS_STRIP[effectiveStatus],
+          backgroundColor: selected && !revision ? "#161412" : STATUS_STRIP[effectiveStatus],
           opacity: selected || revision ? 1 : 0.45,
           top: selected ? 0 : undefined,
           bottom: selected ? 0 : undefined,
@@ -1150,13 +1150,13 @@ function DirectoryRow({
           >
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-[#E4DCD0] pt-2">
               {inManuscript ? (
-                <span className="text-[11.5px] text-[#1D4459]">已在右侧稿纸展开句旁审校卡 →</span>
+                <span className="text-[11.5px] text-[#57534E]">已在右侧稿纸展开句旁审校卡 →</span>
               ) : suggestion ? (
                 revision ? (
                   <button
                     type="button"
                     onClick={onUndoRevision}
-                    className="text-[11.5px] font-medium text-[#9E2A2B] underline underline-offset-2 cursor-pointer"
+                    className="text-[11.5px] font-medium text-[#B43B2E] underline underline-offset-2 cursor-pointer"
                   >
                     撤销补全声明
                   </button>
@@ -1164,19 +1164,19 @@ function DirectoryRow({
                   <button
                     type="button"
                     onClick={() => onApplyRevision(suggestion)}
-                    className="inline-flex items-center gap-1 rounded-md bg-[#1D4459] px-2.5 py-1 text-[11.5px] font-medium text-[#FFFDF9] hover:bg-[#163648] cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#161412] px-2.5 py-1 text-[11.5px] font-medium text-[#FAF8F5] hover:bg-[#2C2824] cursor-pointer"
                   >
                     <Wand2 size={11} />
                     文末补全必备声明
                   </button>
                 )
               ) : (
-                <span className="text-[11.5px] text-[#766D62]">需人工复核节点</span>
+                <span className="text-[11.5px] text-[#78716C]">需人工复核节点</span>
               )}
               <button
                 type="button"
                 onClick={onInspect}
-                className="text-[11.5px] font-medium text-[#1D4459] underline decoration-[#1D4459]/35 underline-offset-2 hover:decoration-[#1D4459] cursor-pointer"
+                className="text-[11.5px] font-medium text-[#161412] underline decoration-[#C5BEB4] underline-offset-2 hover:decoration-[#161412] cursor-pointer"
               >
                 详情与依据
               </button>

@@ -6,12 +6,12 @@ import type { BadgeTone } from "./primitives";
  * 不再使用更浅的 #8C8275 作为文字色。
  */
 export const ui = {
-  label: "block text-xs font-medium text-[#4A433A]",
+  label: "block text-xs font-medium text-[#57534E]",
   input:
-    "mt-1.5 w-full rounded-lg border border-[#D8CEC0] bg-[#FFFDF9] px-3 py-2 text-[13.5px] text-[#161310] placeholder:text-[#9A9083] transition-[border-color,box-shadow] focus:border-[#1D4459] focus:shadow-[0_0_0_3px_rgba(29,68,89,0.09)] focus:outline-none",
-  card: "rounded-xl border border-[#E4DCD0] bg-[#FFFDF9] shadow-[0_1px_2px_rgba(25,22,19,0.03)]",
-  muted: "text-[#766D62]",
-  sectionTitle: "font-serif text-[15px] font-semibold text-[#161310]",
+    "mt-1.5 w-full rounded-lg border border-[#DDD7CD] bg-[#FFFFFF] px-3 py-2 text-[13.5px] text-[#161412] placeholder:text-[#A39D95] transition-[border-color,box-shadow] focus:border-[#161412] focus:shadow-[0_0_0_3px_rgba(22,20,18,0.06)] focus:outline-none",
+  card: "rounded-xl border border-[#E6E1D8] bg-[#FFFFFF]",
+  muted: "text-[#78716C]",
+  sectionTitle: "font-serif text-[15px] font-semibold text-[#161412]",
 };
 
 /** 规则类型：面向法务的叫法 */
