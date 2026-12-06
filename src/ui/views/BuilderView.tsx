@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, CheckCircle2, ChevronDown, FileText, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Eye,
+  FileText,
+  Loader2,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { redactArticleNumbers } from "../../lib/article";
-import {
-  readSupportedDocumentFile,
-  SUPPORTED_DOC_ACCEPT,
-  SUPPORTED_DOC_RE,
-} from "../../lib/docx";
 import {
   compilePolicyDocuments,
   DEMO_POLICY_LIVE_ECOMMERCE,
   DEMO_POLICY_SAAS_NDA,
   draftFromPack,
-  draftToTreeSelection,
   newBlankRule,
   type CompiledPlaybookDraft,
   type CompiledRuleCard,
@@ -21,25 +27,20 @@ import {
   type PolicyDocumentInput,
   type TrialMaterial,
 } from "../../lib/docCompiler";
-import type { TreeSelection } from "../../lib/treeBuilder";
+import {
+  readSupportedDocumentFile,
+  SUPPORTED_DOC_ACCEPT,
+  SUPPORTED_DOC_RE,
+} from "../../lib/docx";
+import { earliestLiteral, findEffectiveMatches } from "../../lib/text";
 import type { LoadedPack } from "../../lib/types";
 import { newWorkflowId, type SavedWorkflow } from "../../lib/workflowFile";
-import { LivingSeedTree } from "../LivingSeedTree";
 import { AnimatedCount, Badge, Button, EASE_OUT_EXPO, cn } from "../primitives";
 import { DETECT_HINT, DETECT_LABEL, ui } from "../theme";
 
 const PASTED_DOC_NAME = "粘贴的制度条文";
 /** 拆解动画时长：足够让人看见「系统在读制度」，又不拖沓 */
-const COMPILE_BEAT_MS = 720;
-
-const EMPTY_TREE: TreeSelection = {
-  companyName: "",
-  regBranch: "general",
-  judicialBranches: ["external-comm"],
-  crossBorder: "domestic",
-  customForbidden: [],
-  customRequired: [],
-};
+const COMPILE_BEAT_MS = 680;
 
 const DETECT_DOT: Record<CompiledRuleCard["detect"], string> = {
   problem: "#B8322C",
@@ -98,10 +99,83 @@ async function readDroppedFiles(list: FileList | File[]): Promise<{
   return { docs, errors };
 }
 
+interface XRaySpan {
+  start: number;
+  end: number;
+  tone: "block" | "caution" | "unverified";
+  title: string;
+}
+
+/** 实时 X-Ray 预审计算：零延迟把当前编辑中的规则卡与待审材料对撞 */
+function computeLiveXRay(rules: CompiledRuleCard[], trialBody: string) {
+  const active = rules.filter((r) => r.enabled);
+  const body = trialBody.trim();
+  let block = 0;
+  let caution = 0;
+  let unverified = 0;
+  let pass = 0;
+  const spans: XRaySpan[] = [];
+
+  if (!body) {
+    return { block, caution, unverified, pass, segments: [] as Array<{ text: string; tone?: XRaySpan["tone"]; title?: string }> };
+  }
+
+  for (const r of active) {
+    if (r.detect === "problem") {
+      const matches = findEffectiveMatches(body, r.patterns, r.excludePatterns ?? []);
+      if (matches.length > 0) {
+        const tone = r.severity === "block" ? "block" : "caution";
+        if (tone === "block") block += 1;
+        else caution += 1;
+        for (const m of matches) {
+          spans.push({ start: m.index, end: m.end, tone, title: r.title });
+        }
+      } else {
+        pass += 1;
+      }
+    } else if (r.detect === "require") {
+      const hit = earliestLiteral(body, r.patterns);
+      if (hit) pass += 1;
+      else caution += 1;
+    } else {
+      const matches = r.patterns.length > 0 ? findEffectiveMatches(body, r.patterns, r.excludePatterns ?? []) : [];
+      if (r.patterns.length === 0 || matches.length > 0) {
+        unverified += 1;
+        for (const m of matches) {
+          spans.push({ start: m.index, end: m.end, tone: "unverified", title: r.title });
+        }
+      } else {
+        pass += 1;
+      }
+    }
+  }
+
+  spans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const nonOverlapping: XRaySpan[] = [];
+  let cursor = 0;
+  for (const sp of spans) {
+    if (sp.start < cursor) continue;
+    nonOverlapping.push(sp);
+    cursor = sp.end;
+  }
+
+  const segments: Array<{ text: string; tone?: XRaySpan["tone"]; title?: string }> = [];
+  let pos = 0;
+  for (const sp of nonOverlapping) {
+    if (sp.start > pos) segments.push({ text: body.slice(pos, sp.start) });
+    segments.push({ text: body.slice(sp.start, sp.end), tone: sp.tone, title: sp.title });
+    pos = sp.end;
+  }
+  if (pos < body.length) segments.push({ text: body.slice(pos) });
+
+  return { block, caution, unverified, pass, segments };
+}
+
 export function BuilderView({
   templates,
   editing,
   startTemplate,
+  initialPreset = null,
   onSave,
   onDirtyChange,
 }: {
@@ -110,6 +184,8 @@ export function BuilderView({
   editing: SavedWorkflow | null;
   /** 从示例模板起步 */
   startTemplate: LoadedPack | null;
+  /** 从首页交互微舞台预载的示例制度 */
+  initialPreset?: "ecommerce" | "saas" | null;
   onSave: (wf: SavedWorkflow) => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
@@ -136,8 +212,24 @@ export function BuilderView({
   const fileRef = useRef<HTMLInputElement>(null);
   const trialFileRef = useRef<HTMLInputElement>(null);
   const step2Ref = useRef<HTMLElement>(null);
+  const presetLoadedRef = useRef(false);
 
   useEffect(() => onDirtyChange(touched), [touched, onDirtyChange]);
+
+  // 若从首页微舞台直达，自动载入对应示例制度
+  useEffect(() => {
+    if (!initialPreset || presetLoadedRef.current || editing || startTemplate) return;
+    presetLoadedRef.current = true;
+    const preset = initialPreset === "saas" ? DEMO_POLICY_SAAS_NDA : DEMO_POLICY_LIVE_ECOMMERCE;
+    setDocs(preset.docs);
+    setPasted("");
+    setName(preset.companyName);
+    setTrial(preset.trialMaterial);
+    runCompile(preset.docs, preset.companyName, (next) =>
+      toast.success(`已载入「${preset.companyName}」，拆出 ${next.rules.length} 条规则`),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPreset]);
 
   const allDocs = useMemo(
     () => (pasted.trim() ? [...docs, { name: PASTED_DOC_NAME, content: pasted }] : docs),
@@ -153,6 +245,11 @@ export function BuilderView({
     citation: enabledRules.filter((r) => r.detect === "citation").length,
   };
   const incomplete = enabledRules.filter((r) => r.detect !== "citation" && r.patterns.length === 0);
+
+  const xray = useMemo(
+    () => computeLiveXRay(draft?.rules ?? [], trial.body),
+    [draft?.rules, trial.body],
+  );
 
   const stepDone = {
     1: Boolean(draft),
@@ -337,108 +434,206 @@ export function BuilderView({
     });
   }
 
-  const treeSelection = draft ? draftToTreeSelection({ ...draft, companyName: name || draft.companyName }) : EMPTY_TREE;
-
   return (
-    <div className="mx-auto max-w-[1100px]">
-      <div className="border-b border-[#E8E0D3] pb-5">
-        <h1 className="font-serif text-[25px] font-semibold tracking-[-0.01em] text-[#1C1915]">
-          {editing ? `编辑「${editing.name}」` : "搭建你们自己的审查工作流"}
-        </h1>
-        <p className="mt-1.5 max-w-[720px] text-[13.5px] leading-relaxed text-[#4A433A]">
-          规则来自你们自己的制度，不是我们预设的。投入制度 → 校对系统拆出的规则 → 放一份待审材料试审，保存后就是一条可以反复使用、可以导出交给同事的工作流。
+    <div className="mx-auto max-w-[1160px]">
+      <div className="border-b border-[#E3DACE] pb-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="font-serif text-[26px] font-bold tracking-[-0.02em] text-[#14110E]">
+            {editing ? `编辑「${editing.name}」` : "搭建你们自己的审查工作流"}
+          </h1>
+          <Badge tone="seal">规则自定 · 实时试审</Badge>
+        </div>
+        <p className="mt-1.5 max-w-[740px] text-[13.5px] leading-relaxed text-[#4A433A]">
+          把企业制度拖进投料台，逐条校对系统拆出的规则卡——右侧 X-Ray 透视窗会随每一次改词实时重算命中效果，保存后即可导出交给同事复用。
         </p>
         <Stepper done={stepDone} />
       </div>
 
-      <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-7 grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_356px]">
         <div className="space-y-10">
-          {/* Step 1 */}
+          {/* Step 1: Tactile Folio Intake */}
           <section
             {...dropHandlers("docs")}
             className={cn("relative -m-3 rounded-2xl p-3 transition-colors", dragOver === "docs" && "drop-active bg-[#FDF6F3]")}
           >
-            <StepHeading n={1} title="投入你们的制度" sub="广告红线、合同审阅要点、外发审批要求……支持多份 .docx（Word）/ .txt / .md，直接把文件拖进来，纯本地解析不上传。" />
-
-            <label className={`${ui.label} mt-4`} htmlFor="wf-name">
-              工作流名称
-            </label>
-            <input
-              id="wf-name"
-              className={ui.input}
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                touch();
-              }}
-              placeholder="例如：直播电商宣传审查（市场部用）"
+            <StepHeading
+              n={1}
+              title="制度卷宗投料台"
+              sub="支持多份 Word（.docx）/ .txt / .md 纯本地解析（跳过 Word 修订删文），也可直接点右侧示例卷宗体验。"
             />
 
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <input
-                ref={fileRef}
-                type="file"
-                multiple
-                accept={SUPPORTED_DOC_ACCEPT}
-                className="hidden"
-                onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                  const files = e.target.files;
-                  if (files) void addDocs(Array.from(files));
-                  e.target.value = "";
-                }}
-              />
-              <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
-                <Upload size={13} strokeWidth={1.6} />
-                上传制度文件
-              </Button>
-              <AnimatePresence initial={false}>
-                {docs.map((d) => (
-                  <motion.span
-                    key={d.name}
-                    layout
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.9 }}
-                    transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E5DDD0] bg-[#FFFDF9] py-1 pl-2 pr-1.5 text-xs text-[#4A433A] shadow-[0_1px_0_rgba(28,25,21,0.04)]"
+            {/* Two-column Tactile Folio Deck */}
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Drop Tray */}
+              <div className={cn(ui.card, "flex flex-col justify-between border-dashed border-[#CFC4B2] bg-[#FFFDF9]/80 p-4")}>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-serif text-[14px] font-semibold text-[#161310]">拖入企业制度文件</span>
+                    <span className="rounded bg-[#F4EFE6] px-1.5 py-0.5 font-mono text-[10.5px] text-[#766D62]">
+                      .docx / .md / .txt
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-[#766D62]">
+                    广告红线、合同审阅要点、审批政策均可一次放入，文件只在本地解析。
+                  </p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    multiple
+                    accept={SUPPORTED_DOC_ACCEPT}
+                    className="hidden"
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                      const files = e.target.files;
+                      if (files) void addDocs(Array.from(files));
+                      e.target.value = "";
+                    }}
+                  />
+                  <Button variant="ink" size="sm" onClick={() => fileRef.current?.click()}>
+                    <Upload size={13} strokeWidth={1.7} />
+                    选择制度文件
+                  </Button>
+                  <select
+                    aria-label="从示例模板起步"
+                    className="h-8 rounded-lg border border-[#D4C9B8] bg-[#FFFDF9] px-2 text-xs text-[#161310] transition-colors hover:border-[#B5A792] cursor-pointer"
+                    value=""
+                    onChange={(e) => startFromTemplate(e.target.value)}
                   >
-                    <FileText size={12} strokeWidth={1.6} className="text-[#8D2F2A]" />
-                    {d.name}
-                    <button
-                      type="button"
-                      aria-label={`移除 ${d.name}`}
-                      onClick={() => {
-                        setDocs((prev) => prev.filter((x) => x.name !== d.name));
-                        touch();
-                      }}
-                      className="rounded p-0.5 text-[#766D62] hover:bg-[#F4EFE6] hover:text-[#8D2F2A] cursor-pointer"
-                    >
-                      <X size={12} />
-                    </button>
-                  </motion.span>
-                ))}
-              </AnimatePresence>
+                    <option value="">从示例模板复刻…</option>
+                    {templates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.manifest.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Sample Folio Cards */}
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={compiling}
+                  onClick={() => loadPreset(DEMO_POLICY_LIVE_ECOMMERCE)}
+                  className={cn(
+                    ui.card,
+                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#8D2F2A]/50 hover:bg-[#FDF9F6] cursor-pointer",
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-[#B8322C]" />
+                      <span className="font-serif text-[13.5px] font-semibold text-[#161310] group-hover:text-[#8D2F2A]">
+                        示例制度：直播电商宣传红线
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11.5px] text-[#766D62]">
+                      2 份制度 + 独立撰写的双十二口播脚本，含价格/功效/跨境规则
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-[#F4EFE6] px-2 py-1 text-[11px] font-medium text-[#4A433A] group-hover:bg-[#8D2F2A] group-hover:text-white">
+                    一键投入
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={compiling}
+                  onClick={() => loadPreset(DEMO_POLICY_SAAS_NDA)}
+                  className={cn(
+                    ui.card,
+                    "group flex w-full items-start justify-between gap-3 p-3.5 text-left transition-all hover:border-[#8D2F2A]/50 hover:bg-[#FDF9F6] cursor-pointer",
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="h-2 w-2 rounded-full bg-[#1E435A]" />
+                      <span className="font-serif text-[13.5px] font-semibold text-[#161310] group-hover:text-[#8D2F2A]">
+                        示例制度：SaaS 采购与保密协议
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11.5px] text-[#766D62]">
+                      1 份政策 + 供应商数据标注合同，含无限连带/大模型训练禁令
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-[#F4EFE6] px-2 py-1 text-[11px] font-medium text-[#4A433A] group-hover:bg-[#8D2F2A] group-hover:text-white">
+                    一键投入
+                  </span>
+                </button>
+              </div>
             </div>
 
-            <div className="relative mt-3 overflow-hidden rounded-lg">
-              <textarea
-                rows={5}
-                aria-label="粘贴制度条文"
-                className={`${ui.input} !mt-0 leading-relaxed`}
-                value={pasted}
-                onChange={(e) => {
-                  setPasted(e.target.value);
-                  touch();
-                }}
-                placeholder={"也可以直接粘贴制度条文，例如：\n1. 严禁宣传「保本保收益」「稳赚不赔」。\n2. 对外推介材料必须写明「不构成投资建议」。\n3. 涉及代言人背书的，须提交法务人工复核。"}
-              />
-              {compiling ? <span className="scan-line" aria-hidden /> : null}
+            {docs.length > 0 ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <AnimatePresence initial={false}>
+                  {docs.map((d) => (
+                    <motion.span
+                      key={d.name}
+                      layout
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#DFD5C5] bg-[#FFFDF9] py-1 pl-2.5 pr-1.5 text-xs text-[#4A433A] shadow-[0_1px_2px_rgba(25,22,19,0.05)]"
+                    >
+                      <FileText size={12} strokeWidth={1.7} className="text-[#8D2F2A]" />
+                      {d.name}
+                      <button
+                        type="button"
+                        aria-label={`移除 ${d.name}`}
+                        onClick={() => {
+                          setDocs((prev) => prev.filter((x) => x.name !== d.name));
+                          touch();
+                        }}
+                        className="rounded p-0.5 text-[#766D62] hover:bg-[#F4EFE6] hover:text-[#8D2F2A] cursor-pointer"
+                      >
+                        <X size={12} />
+                      </button>
+                    </motion.span>
+                  ))}
+                </AnimatePresence>
+              </div>
+            ) : null}
+
+            <div className="mt-4 grid grid-cols-1 gap-3">
+              <div>
+                <label className={ui.label} htmlFor="wf-name">
+                  工作流名称
+                </label>
+                <input
+                  id="wf-name"
+                  className={ui.input}
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    touch();
+                  }}
+                  placeholder="例如：直播电商宣传审查（市场部用）"
+                />
+              </div>
+
+              <div className="relative overflow-hidden rounded-lg">
+                <textarea
+                  rows={4}
+                  aria-label="粘贴制度条文"
+                  className={`${ui.input} !mt-0 leading-relaxed`}
+                  value={pasted}
+                  onChange={(e) => {
+                    setPasted(e.target.value);
+                    touch();
+                  }}
+                  placeholder={"也可以直接粘贴制度条文（有无引号均可），例如：\n1. 严禁宣传「保本保收益」「稳赚不赔」。\n2. 对外推介材料必须写明「不构成投资建议」。\n3. 涉及代言人背书的，须提交法务人工复核。"}
+                />
+                {compiling ? <span className="scan-line" aria-hidden /> : null}
+              </div>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button variant="primary" size="md" onClick={handleCompile} disabled={allDocs.length === 0 || compiling}>
-                {compiling ? <Loader2 size={14} className="animate-spin" /> : null}
-                {compiling ? "正在拆解…" : draft ? "重新拆出规则" : "拆出规则"}
+                {compiling ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                {compiling ? "正在扫描拆解…" : draft ? "重新拆出规则" : "拆出规则"}
               </Button>
               <AnimatePresence>
                 {stale && !compiling ? (
@@ -455,55 +650,30 @@ export function BuilderView({
               </AnimatePresence>
             </div>
 
-            <div className="mt-5 rounded-xl border border-dashed border-[#D9CFBF] bg-[#FFFDF9]/50 p-4">
-              <div className="text-xs font-medium text-[#4A433A]">手头没有制度？先用这些体验一下</div>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" disabled={compiling} onClick={() => loadPreset(DEMO_POLICY_LIVE_ECOMMERCE)}>
-                  示例制度：直播电商宣传红线
-                </Button>
-                <Button size="sm" variant="secondary" disabled={compiling} onClick={() => loadPreset(DEMO_POLICY_SAAS_NDA)}>
-                  示例制度：SaaS 采购与保密协议
-                </Button>
-                <select
-                  aria-label="从示例模板起步"
-                  className="h-8 rounded-lg border border-[#D9CFBF] bg-[#FFFDF9] px-2 text-xs text-[#1C1915] transition-colors hover:border-[#B5A792] cursor-pointer"
-                  value=""
-                  onChange={(e) => startFromTemplate(e.target.value)}
-                >
-                  <option value="">从示例模板起步…</option>
-                  {templates.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.manifest.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
             <AnimatePresence>
               {dragOver === "docs" ? (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="pointer-events-none absolute inset-0 grid place-items-center rounded-2xl bg-[#FDF6F3]/85"
+                  className="pointer-events-none absolute inset-0 grid place-items-center rounded-2xl bg-[#FDF6F3]/90"
                 >
                   <div className="text-center">
-                    <Upload size={22} strokeWidth={1.5} className="mx-auto text-[#8D2F2A]" />
-                    <p className="mt-2 font-serif text-[15px] text-[#8D2F2A]">松开，把制度放进来</p>
-                    <p className="mt-0.5 text-xs text-[#766D62]">支持 .docx / .txt / .md，可一次多份</p>
+                    <Upload size={22} strokeWidth={1.6} className="mx-auto text-[#8D2F2A]" />
+                    <p className="mt-2 font-serif text-[15px] font-semibold text-[#8D2F2A]">松开，把制度卷宗放进来</p>
+                    <p className="mt-0.5 text-xs text-[#766D62]">支持 .docx（Word）/ .txt / .md，可一次多份</p>
                   </div>
                 </motion.div>
               ) : null}
             </AnimatePresence>
           </section>
 
-          {/* Step 2 */}
+          {/* Step 2: Rule Cards */}
           <section ref={step2Ref} className={cn("scroll-mt-4 transition-opacity", !draft && "pointer-events-none select-none opacity-45")}>
             <StepHeading
               n={2}
               title="逐条校对规则"
-              sub="系统按字面拆出规则，一定会有拆错、漏拆的地方。你可以改名、改类型、增删检查词，或手动加规则。"
+              sub="每次勾选、增删检查词或添加例外排除词，右侧 X-Ray 透视窗都会即时重算命中结果。"
             />
             {draft ? (
               <>
@@ -511,7 +681,7 @@ export function BuilderView({
                   key={draft.compiledAt}
                   initial="hidden"
                   animate="show"
-                  variants={{ show: { transition: { staggerChildren: 0.05 } } }}
+                  variants={{ show: { transition: { staggerChildren: 0.045 } } }}
                   className="mt-4 space-y-3"
                 >
                   <AnimatePresence initial={false}>
@@ -526,7 +696,7 @@ export function BuilderView({
                     ))}
                   </AnimatePresence>
                 </motion.div>
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed border-[#D9CFBF] px-3 py-2">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-dashed border-[#D4C9B8] bg-[#FFFDF9]/50 px-3 py-2">
                   <span className="text-xs text-[#766D62]">再加一条：</span>
                   {(["problem", "require", "citation"] as const).map((d) => (
                     <Button key={d} size="sm" variant="ghost" onClick={() => addRule(d)}>
@@ -540,7 +710,7 @@ export function BuilderView({
             ) : (
               <div className="mt-4 space-y-3" aria-hidden>
                 {[0, 1].map((i) => (
-                  <div key={i} className="rounded-xl border border-dashed border-[#E0D6C6] px-4 py-4">
+                  <div key={i} className="rounded-xl border border-dashed border-[#DFD5C5] px-4 py-4">
                     <div className="h-3.5 w-40 rounded bg-[#EFE8DC]" />
                     <div className="mt-3 flex gap-1.5">
                       <div className="h-5 w-16 rounded bg-[#F2ECE2]" />
@@ -553,7 +723,7 @@ export function BuilderView({
             )}
           </section>
 
-          {/* Step 3 */}
+          {/* Step 3: Trial Material */}
           <section
             {...dropHandlers("trial")}
             className={cn(
@@ -565,7 +735,7 @@ export function BuilderView({
             <StepHeading
               n={3}
               title="放一份待审材料试审"
-              sub="用业务部门真实交来的一份稿件试审，才能看出规则拆得准不准。材料只在本机处理，也可以把文件拖进来。"
+              sub="用业务部门真实交来的一份稿件试审，右侧透视窗即时标出命中处。材料只在本机处理。"
             />
             <div className="mt-4 flex flex-wrap items-end gap-3">
               <div className="min-w-[220px] flex-1">
@@ -616,57 +786,121 @@ export function BuilderView({
           </section>
         </div>
 
-        {/* Summary column */}
+        {/* Right Sticky Column: Live X-Ray Studio Panel */}
         <aside className="space-y-4 lg:sticky lg:top-4">
-          <div className={cn(ui.card, "p-4 shadow-[0_18px_40px_-30px_rgba(28,25,21,0.35)]")}>
-            <div className="text-[11.5px] text-[#766D62]">{editing ? "正在编辑" : "新工作流"}</div>
-            <div className="mt-0.5 truncate font-serif text-[16px] font-semibold text-[#1C1915]">
-              {name.trim() || "未命名工作流"}
+          <div className="overflow-hidden rounded-2xl border border-[#2C2621]/15 bg-[#FFFDF9] shadow-[0_2px_4px_rgba(25,22,19,0.05),0_20px_44px_-28px_rgba(25,22,19,0.34)]">
+            {/* Dark Obsidian Header */}
+            <div className="study-rail px-4 py-4">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[#B8AFA3]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Eye size={12} className="text-[#E5736B]" />
+                  {editing ? "正在编辑 · 实时透视" : "实时试审 X-Ray 透视窗"}
+                </span>
+                <span className="tabular font-mono">{enabledRules.length} 条生效</span>
+              </div>
+              <div className="mt-1 truncate font-serif text-[16px] font-semibold text-[#FFFDF9]">
+                {name.trim() || "未命名工作流"}
+              </div>
+              <dl className="mt-3 grid grid-cols-3 gap-1.5 text-center">
+                {(["problem", "require", "citation"] as const).map((d) => (
+                  <div key={d} className="rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1.5">
+                    <dt className="flex items-center justify-center gap-1 text-[10.5px] text-[#B8AFA3]">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: DETECT_DOT[d] }} />
+                      {DETECT_LABEL[d]}
+                    </dt>
+                    <dd className="mt-0.5 text-[15px] font-semibold text-[#FFFDF9]">
+                      <AnimatedCount value={counts[d]} />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-              {(["problem", "require", "citation"] as const).map((d) => (
-                <div key={d} className="rounded-lg bg-[#F4EFE6] px-2 py-2">
-                  <dt className="flex items-center justify-center gap-1 text-[11px] text-[#766D62]">
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: DETECT_DOT[d] }} />
-                    {DETECT_LABEL[d]}
-                  </dt>
-                  <dd className="mt-0.5 text-[17px] font-semibold text-[#1C1915]">
-                    <AnimatedCount value={counts[d]} />
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-3 text-xs leading-relaxed text-[#766D62]">
-              {allDocs.length > 0
-                ? `来源：${allDocs.map((d) => d.name).join("、")}`
-                : basedOn
-                  ? "来源：示例模板"
-                  : "还没有投入制度"}
-            </div>
-            <AnimatePresence>
-              {incomplete.length > 0 ? (
-                <motion.p
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="mt-2 text-xs text-[#9A5B13]"
-                >
-                  {incomplete.length} 条规则还没有检查词
-                </motion.p>
-              ) : null}
-            </AnimatePresence>
-            <Button variant="primary" size="md" className="mt-4 h-10 w-full" disabled={!draft || compiling} onClick={save}>
-              <CheckCircle2 size={15} strokeWidth={1.7} />
-              {editing ? "保存修改并试审" : "保存工作流并试审"}
-            </Button>
-            <p className="mt-2 text-center text-[11.5px] text-[#766D62]">保存在本机，可在「工作流库」导出</p>
-          </div>
 
-          <div className="hidden lg:block">
-            <LivingSeedTree step={draft ? 4 : 1} selection={treeSelection} ruleCount={enabledRules.length} />
+            {/* Live X-Ray Hit Bar & Mini Manuscript */}
+            <div className="p-4">
+              {draft && trial.body.trim() ? (
+                <>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#4A433A]">当前规则对试审稿命中</span>
+                    <span className="flex items-center gap-2 font-mono text-[11.5px] tabular">
+                      <span className="text-[#9B2226]">阻断 {xray.block}</span>
+                      <span className="text-[#9A5B13]">注意 {xray.caution}</span>
+                      <span className="text-[#766D62]">复核 {xray.unverified}</span>
+                    </span>
+                  </div>
+                  <div className="mt-2.5 max-h-[210px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-[#E5DDD0] bg-[#FAF7F2] p-3 font-serif text-[12.5px] leading-[1.85] text-[#2A2520]">
+                    {xray.segments.map((seg, idx) =>
+                      seg.tone ? (
+                        <mark
+                          key={idx}
+                          className="ink-mark !animate-none !cursor-default"
+                          data-tone={seg.tone}
+                          title={seg.title}
+                        >
+                          {seg.text}
+                        </mark>
+                      ) : (
+                        <span key={idx}>{seg.text}</span>
+                      ),
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#DFD5C5] bg-[#FAF7F2]/70 px-3.5 py-5 text-center">
+                  <p className="font-serif text-[13px] font-medium text-[#4A433A]">投入制度与待审稿后</p>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-[#766D62]">
+                    这里会实时高亮每条规则的命中词，改词或加例外排除词立即可见效果。
+                  </p>
+                </div>
+              )}
+
+              {/* Readiness Checklist */}
+              <div className="mt-3.5 space-y-1.5 border-t border-[#EDE6DA] pt-3 text-xs">
+                <ReadinessRow ok={stepDone[1]} label="已拆解企业制度或载入模板" />
+                <ReadinessRow
+                  ok={stepDone[2]}
+                  label={
+                    incomplete.length > 0
+                      ? `还有 ${incomplete.length} 条规则缺少检查词`
+                      : `已校对 ${enabledRules.length} 条有效规则`
+                  }
+                />
+                <ReadinessRow ok={stepDone[3]} label="已放入待审材料试审" />
+              </div>
+
+              <Button
+                variant="primary"
+                size="md"
+                className="mt-4 h-10 w-full"
+                disabled={!draft || compiling}
+                onClick={save}
+              >
+                <CheckCircle2 size={15} strokeWidth={1.7} />
+                {editing ? "保存修改并试审" : "保存工作流并试审"}
+              </Button>
+              <p className="mt-2 text-center text-[11px] text-[#766D62]">
+                保存在本机，可在「工作流库」导出 .plw.yaml
+              </p>
+            </div>
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+function ReadinessRow({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className={cn(
+          "grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px]",
+          ok ? "bg-[#EFF8F3] text-[#1E6B47]" : "bg-[#F4EFE6] text-[#9A9083]",
+        )}
+      >
+        {ok ? <Check size={10} strokeWidth={2.5} /> : "·"}
+      </span>
+      <span className={ok ? "text-[#161310]" : "text-[#766D62]"}>{label}</span>
     </div>
   );
 }
@@ -706,10 +940,12 @@ function Stepper({ done }: { done: Record<1 | 2 | 3, boolean> }) {
                 )}
               </AnimatePresence>
             </span>
-            <span className={cn("transition-colors", done[n] ? "text-[#1C1915]" : "text-[#766D62]")}>{label}</span>
+            <span className={cn("transition-colors", done[n] ? "font-medium text-[#161310]" : "text-[#766D62]")}>
+              {label}
+            </span>
           </span>
           {i < steps.length - 1 ? (
-            <span className="relative mx-3 h-px w-10 overflow-hidden bg-[#E0D6C6] sm:w-14">
+            <span className="relative mx-3 h-px w-10 overflow-hidden bg-[#DFD5C5] sm:w-14">
               <motion.span
                 className="absolute inset-0 origin-left bg-[#1E6B47]"
                 initial={false}
@@ -727,7 +963,7 @@ function Stepper({ done }: { done: Record<1 | 2 | 3, boolean> }) {
 function StepHeading({ n, title, sub }: { n: number; title: string; sub: ReactNode }) {
   return (
     <div>
-      <h2 className="flex items-baseline gap-2.5 font-serif text-[18px] font-semibold text-[#1C1915]">
+      <h2 className="flex items-baseline gap-2.5 font-serif text-[18px] font-bold text-[#14110E]">
         <span className="font-serif text-[22px] font-normal italic leading-none text-[#8D2F2A] tabular">{n}</span>
         {title}
       </h2>
@@ -812,9 +1048,9 @@ function RuleEditor({
       exit={{ opacity: 0, x: -16, height: 0, marginTop: 0, transition: { duration: 0.22 } }}
       data-incomplete={missingTerms ? "true" : undefined}
       className={cn(
-        "group relative overflow-hidden rounded-xl border py-3 pl-5 pr-4 transition-[border-color,background-color,box-shadow,opacity] duration-200",
+        "group relative overflow-hidden rounded-xl border py-3.5 pl-5 pr-4 transition-[border-color,background-color,box-shadow,opacity] duration-200",
         rule.enabled
-          ? "border-[#E5DDD0] bg-[#FFFDF9] hover:border-[#D3C7B4] hover:shadow-[0_6px_18px_-14px_rgba(28,25,21,0.4)]"
+          ? "border-[#E3DACE] bg-[#FFFDF9] shadow-[0_1px_2px_rgba(25,22,19,0.03)] hover:border-[#CFC3B0] hover:shadow-[0_8px_22px_-16px_rgba(25,22,19,0.34)]"
           : "border-[#EDE6DA] bg-[#FAF7F2] opacity-55",
         missingTerms && "border-[#EBC98E] bg-[#FFFBF2]",
       )}
@@ -822,7 +1058,7 @@ function RuleEditor({
       <span
         aria-hidden
         className="absolute bottom-0 left-0 top-0 w-[3px]"
-        style={{ backgroundColor: DETECT_DOT[rule.detect], opacity: rule.enabled ? 0.8 : 0.3 }}
+        style={{ backgroundColor: DETECT_DOT[rule.detect], opacity: rule.enabled ? 0.85 : 0.3 }}
       />
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -837,13 +1073,13 @@ function RuleEditor({
           aria-label="规则名称"
           value={rule.title}
           onChange={(e) => onChange({ title: e.target.value })}
-          className="min-w-[160px] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 font-serif text-[14.5px] font-semibold text-[#1C1915] transition-colors hover:border-[#E5DDD0] focus:border-[#CFC4B2] focus:bg-[#FFFDF9] focus:outline-none"
+          className="min-w-[160px] flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 font-serif text-[14.5px] font-semibold text-[#161310] transition-colors hover:border-[#E5DDD0] focus:border-[#CFC4B2] focus:bg-[#FFFDF9] focus:outline-none"
         />
         <select
           aria-label="规则类型"
           value={rule.detect}
           onChange={(e) => onChange({ detect: e.target.value as CompiledRuleCard["detect"] })}
-          className="h-7 rounded-md border border-[#E5DDD0] bg-[#FFFDF9] px-1.5 text-xs text-[#4A433A] transition-colors hover:border-[#CFC4B2] cursor-pointer"
+          className="h-7 rounded-md border border-[#DFD5C5] bg-[#FFFDF9] px-1.5 text-xs text-[#4A433A] transition-colors hover:border-[#C9BDA9] cursor-pointer"
         >
           {(["problem", "require", "citation"] as const).map((d) => (
             <option key={d} value={d}>
@@ -885,7 +1121,7 @@ function RuleEditor({
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.12 } }}
                 transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                className="inline-flex items-center gap-1 rounded-md bg-[#EFE7DA] py-0.5 pl-2 pr-1 text-xs text-[#1C1915]"
+                className="inline-flex items-center gap-1 rounded-md bg-[#EFE7DA] py-0.5 pl-2 pr-1 text-xs text-[#161310]"
               >
                 {p}
                 <button
@@ -906,7 +1142,7 @@ function RuleEditor({
             onKeyDown={onKey}
             onBlur={addTerm}
             placeholder={rule.patterns.length ? "+ 再加一个" : "输入检查词，回车添加"}
-            className="h-6 min-w-[120px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-transparent px-2 text-xs text-[#1C1915] placeholder:text-[#9A9083] transition-colors focus:border-solid focus:border-[#8D2F2A] focus:bg-[#FFFDF9] focus:outline-none"
+            className="h-6 min-w-[120px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-transparent px-2 text-xs text-[#161310] placeholder:text-[#9A9083] transition-colors focus:border-solid focus:border-[#8D2F2A] focus:bg-[#FFFDF9] focus:outline-none"
           />
         </div>
         {missingTerms ? <p className="mt-1.5 text-xs text-[#9A5B13]">还没有检查词，这条规则不会生效</p> : null}
@@ -941,7 +1177,7 @@ function RuleEditor({
               transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
               className="overflow-hidden"
             >
-              <div className="mt-2.5 space-y-2.5 rounded-lg border border-[#EAE2D5] bg-[#FAF7F2]/80 p-3">
+              <div className="mt-2.5 space-y-2.5 rounded-lg border border-[#EAE2D5] bg-[#FAF7F2]/85 p-3">
                 {rule.detect !== "require" ? (
                   <div>
                     <div className="text-[11.5px] font-medium text-[#4A433A]">
@@ -974,7 +1210,7 @@ function RuleEditor({
                         onKeyDown={onExcludeKey}
                         onBlur={addExcludeTerm}
                         placeholder="+ 输入例外语境，回车添加"
-                        className="h-6 min-w-[140px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-[#FFFDF9] px-2 text-xs text-[#1C1915] placeholder:text-[#9A9083] focus:border-solid focus:border-[#1E6B47] focus:outline-none"
+                        className="h-6 min-w-[140px] flex-1 rounded-md border border-dashed border-[#D9CFBF] bg-[#FFFDF9] px-2 text-xs text-[#161310] placeholder:text-[#9A9083] focus:border-solid focus:border-[#1E6B47] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -990,7 +1226,7 @@ function RuleEditor({
                     value={rule.zhihuQuery}
                     onChange={(e) => onChange({ zhihuQuery: e.target.value })}
                     placeholder="例如：保本承诺 宣传 合规边界"
-                    className="mt-1 h-7 w-full rounded-md border border-[#E5DDD0] bg-[#FFFDF9] px-2 text-xs text-[#1C1915] placeholder:text-[#9A9083] focus:border-[#8D2F2A] focus:outline-none"
+                    className="mt-1 h-7 w-full rounded-md border border-[#E5DDD0] bg-[#FFFDF9] px-2 text-xs text-[#161310] placeholder:text-[#9A9083] focus:border-[#8D2F2A] focus:outline-none"
                   />
                 </div>
               </div>

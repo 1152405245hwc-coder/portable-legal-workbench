@@ -55,7 +55,7 @@ export function Button({
   children,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "ink" | "secondary" | "ghost";
   size?: "sm" | "md";
 }) {
   return (
@@ -66,10 +66,12 @@ export function Button({
         "group/btn inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap cursor-pointer select-none transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-xs" : "h-9.5 px-4 text-[13px]",
         variant === "primary" &&
-          "bg-[#8D2F2A] text-[#FFFDF9] border border-[#7A2622] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_1px_2px_rgba(92,26,23,0.25)] hover:bg-[#7A2622] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_3px_10px_-2px_rgba(92,26,23,0.35)]",
+          "bg-[#8D2F2A] text-[#FFFDF9] border border-[#75231F] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_6px_-1px_rgba(92,26,23,0.32)] hover:bg-[#7A2622] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_6px_14px_-4px_rgba(92,26,23,0.42)]",
+        variant === "ink" &&
+          "bg-[#1B1815] text-[#FAF7F2] border border-[#14110F] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_6px_-1px_rgba(25,22,19,0.28)] hover:bg-[#2B2621]",
         variant === "secondary" &&
-          "bg-[#FFFDF9] text-[#1C1915] border border-[#D9CFBF] shadow-[0_1px_0_rgba(28,25,21,0.04)] hover:bg-[#F7F2EA] hover:border-[#B5A792]",
-        variant === "ghost" && "bg-transparent text-[#4A433A] border border-transparent hover:bg-[#EFE9DF] hover:text-[#1C1915]",
+          "bg-[#FFFDF9] text-[#161310] border border-[#D4C9B8] shadow-[0_1px_2px_rgba(25,22,19,0.04)] hover:bg-[#F7F2EA] hover:border-[#B5A792]",
+        variant === "ghost" && "bg-transparent text-[#4A433A] border border-transparent hover:bg-[#EFE9DF] hover:text-[#161310]",
         className,
       )}
     >

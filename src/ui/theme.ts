@@ -8,10 +8,10 @@ import type { BadgeTone } from "./primitives";
 export const ui = {
   label: "block text-xs font-medium text-[#4A433A]",
   input:
-    "mt-1.5 w-full rounded-lg border border-[#CFC4B2] bg-[#FFFDF9] px-3 py-2 text-[13.5px] text-[#1C1915] placeholder:text-[#9A9083] focus:border-[#8D2F2A] focus:outline-none",
-  card: "rounded-xl border border-[#E5DDD0] bg-[#FFFDF9]",
+    "mt-1.5 w-full rounded-lg border border-[#D4C9B8] bg-[#FFFDF9] px-3 py-2 text-[13.5px] text-[#161310] placeholder:text-[#9A9083] shadow-[inset_0_1px_2px_rgba(25,22,19,0.03)] transition-[border-color,box-shadow] focus:border-[#8D2F2A] focus:shadow-[0_0_0_3px_rgba(141,47,42,0.09)] focus:outline-none",
+  card: "rounded-xl border border-[#E3DACE] bg-[#FFFDF9] shadow-[0_1px_2px_rgba(25,22,19,0.04),0_12px_28px_-20px_rgba(25,22,19,0.2)]",
   muted: "text-[#766D62]",
-  sectionTitle: "font-serif text-[15px] font-semibold text-[#1C1915]",
+  sectionTitle: "font-serif text-[15px] font-semibold text-[#161310]",
 };
 
 /** 规则类型：面向法务的叫法 */

@@ -3,6 +3,7 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { redactArticleNumbers, hasArticleNumber } from "../src/lib/article";
 import { extractTextFromDocxBuffer, extractTextFromWordXml } from "../src/lib/docx";
+import { applyRevisionsToBody, suggestInlineRewrite } from "../src/lib/redline";
 import {
   answersFromSteps,
   buildDynamicAutoPreviewPack,
@@ -489,5 +490,28 @@ editable:
     expect(wf.draft.rules[0].sourceDocName).toBe("导入的工作流");
     expect(wf.draft.rules[0].excludePatterns).toEqual(["不承诺保本"]);
     expect(wf.draft.rules[0].severity).toBe("block");
+  });
+
+  it("generates safe inline redline rewrites without article numbers and clears hits when committed", async () => {
+    const pack = loadPack("finance-compliance", ROOT);
+    const before = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+    });
+    const guaranteeCard = before.cards.find((c) => c.id === "fin-principal-guarantee")!;
+    const rev = suggestInlineRewrite(guaranteeCard);
+    expect(rev).toBeTruthy();
+    expect(rev?.mode).toBe("replace");
+    expect(hasArticleNumber(rev!.replacement)).toBe(false);
+
+    // 将全部可试改项写回正文并重跑引擎，应显著减少阻断项
+    const allRevs = before.cards
+      .map((c) => suggestInlineRewrite(c))
+      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+    const revisedBody = applyRevisionsToBody(before.sample!.body, allRevs);
+    const after = await reviewLoadedPack(pack, {
+      connector: createConnector({ accessSecret: "" }),
+      customSample: { title: "修订后测试", body: revisedBody },
+    });
+    expect(after.counts.block).toBe(0);
   });
 });

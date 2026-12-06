@@ -48,8 +48,13 @@ const NAV: Array<{
 
 const DEFAULT_TEMPLATE_ID = "finance-compliance";
 
-/** 搭建页的打开方式：新建 / 编辑已有工作流 / 从模板起步。key 变化时搭建页整体重置。 */
-type BuilderSeed = { key: number; editing: SavedWorkflow | null; template: LoadedPack | null };
+/** 搭建页的打开方式：新建 / 编辑已有工作流 / 从模板起步 / 预载示例制度。key 变化时搭建页整体重置。 */
+type BuilderSeed = {
+  key: number;
+  editing: SavedWorkflow | null;
+  template: LoadedPack | null;
+  preset?: "ecommerce" | "saas" | null;
+};
 
 export function App() {
   const bridge = useMemo(() => getBridge(), []);
@@ -171,10 +176,21 @@ export function App() {
     void runReview(id);
   }
 
-  function openBuilder(seed: { editing?: SavedWorkflow | null; template?: LoadedPack | null } = {}) {
+  function openBuilder(
+    seed: {
+      editing?: SavedWorkflow | null;
+      template?: LoadedPack | null;
+      preset?: "ecommerce" | "saas" | null;
+    } = {},
+  ) {
     if (view === "builder" && !leaveGuard()) return;
     setBuilderDirty(false);
-    setBuilderSeed((prev) => ({ key: prev.key + 1, editing: seed.editing ?? null, template: seed.template ?? null }));
+    setBuilderSeed((prev) => ({
+      key: prev.key + 1,
+      editing: seed.editing ?? null,
+      template: seed.template ?? null,
+      preset: seed.preset ?? null,
+    }));
     setView("builder");
   }
 
@@ -305,12 +321,13 @@ export function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-            className="min-h-screen bg-[#FAF7F2] text-[#1C1915]"
+            className="paper-canvas min-h-screen text-[#161310]"
           >
             <LandingPage
               shell={bridge.shell}
               hasWorkflows={workflows.length > 0}
               onStartBuilding={() => openBuilder()}
+              onStartPreset={(preset) => openBuilder({ preset })}
               onSeeExample={() => openReview(DEFAULT_TEMPLATE_ID)}
               onEnterWorkbench={() => (workflows.length > 0 ? setView("library") : openReview(packId))}
             />
@@ -322,23 +339,30 @@ export function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-            className="flex h-screen w-screen overflow-hidden text-[#1C1915]"
+            className="flex h-screen w-screen overflow-hidden text-[#161310]"
           >
-            {/* Left rail */}
-            <aside className="hidden w-[232px] shrink-0 flex-col border-r border-[#E8E0D3] bg-[#F4EFE6]/80 md:flex">
+            {/* Left Study Rail (Deep Obsidian Ink) */}
+            <aside className="study-rail hidden w-[244px] shrink-0 flex-col border-r border-[#2B2621] md:flex">
               <button
                 type="button"
                 onClick={() => go("landing")}
                 title="回到首页"
-                className="flex h-14 items-center gap-2.5 border-b border-[#E8E0D3] px-4 text-left transition-colors hover:bg-[#ECE5D9] cursor-pointer"
+                className="group flex h-15 items-center justify-between border-b border-white/[0.08] px-4 text-left transition-colors hover:bg-white/[0.04] cursor-pointer"
               >
-                <div className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#8D2F2A] font-serif text-xs font-bold text-[#FFFDF9]">
-                  审
-                </div>
-                <span className="truncate font-serif text-[14px] font-semibold text-[#1C1915]">可平移法务台</span>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-[#9E302B] font-serif text-xs font-bold text-[#FFFDF9] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:-rotate-6">
+                    审
+                  </span>
+                  <span className="truncate font-serif text-[14.5px] font-semibold tracking-wide text-[#FAF7F2]">
+                    可平移法务台
+                  </span>
+                </span>
+                <span className="rounded border border-white/[0.12] bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-[#B8AFA3]">
+                  v1.1
+                </span>
               </button>
 
-              <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4">
+              <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
                 {NAV.map((item) => {
                   const Icon = item.icon;
                   const active = view === item.key;
@@ -349,25 +373,35 @@ export function App() {
                       onClick={() => go(item.key)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "relative flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13px] transition-colors cursor-pointer",
+                        "relative flex w-full items-center justify-between rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer",
                         active
-                          ? "font-semibold text-[#8D2F2A]"
-                          : "font-medium text-[#4A433A] hover:bg-[#EAE3D7]/70 hover:text-[#1C1915]",
+                          ? "font-semibold text-[#FFFDF9]"
+                          : "font-medium text-[#B8AFA3] hover:bg-white/[0.05] hover:text-[#FAF7F2]",
                       )}
                     >
                       {active ? (
                         <motion.span
                           layoutId="nav-pill"
                           transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                          className="absolute inset-0 rounded-lg border border-[#E5DDD0] bg-[#FFFDF9] shadow-[0_1px_2px_rgba(28,25,21,0.06)]"
+                          className="absolute inset-0 rounded-lg border border-white/[0.11] bg-[#29241F] shadow-[inset_0_1px_0_rgba(255,253,249,0.08),0_4px_12px_-4px_rgba(0,0,0,0.5)]"
+                        />
+                      ) : null}
+                      {active ? (
+                        <span
+                          aria-hidden
+                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#D95B52]"
                         />
                       ) : null}
                       <span className="relative flex min-w-0 items-center gap-2.5">
-                        <Icon size={15} strokeWidth={1.6} />
+                        <Icon
+                          size={15}
+                          strokeWidth={1.7}
+                          className={active ? "text-[#E5736B]" : "text-[#9A9083]"}
+                        />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.key === "review" && openCount > 0 ? (
-                        <span className="relative rounded-full bg-[#F9ECEA] px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#8D2F2A]">
+                        <span className="relative rounded-full bg-[#9E302B]/30 px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular text-[#F6B3AD] ring-1 ring-[#D95B52]/35">
                           {openCount}
                         </span>
                       ) : null}
@@ -380,7 +414,7 @@ export function App() {
                     <button
                       type="button"
                       onClick={() => go("builder")}
-                      className="w-full rounded-lg border border-dashed border-[#D9CFBF] px-2.5 py-1.5 text-left text-[12.5px] text-[#766D62] transition-colors hover:border-[#8D2F2A]/50 hover:text-[#8D2F2A] cursor-pointer"
+                      className="w-full rounded-lg border border-dashed border-white/[0.16] bg-white/[0.02] px-3 py-2 text-left text-[12px] text-[#B8AFA3] transition-colors hover:border-[#D95B52]/60 hover:bg-white/[0.05] hover:text-[#FFFDF9] cursor-pointer"
                     >
                       + 搭建第一条工作流
                     </button>
@@ -409,27 +443,31 @@ export function App() {
                 </RailSection>
               </nav>
 
-              <button
-                type="button"
-                onClick={() => setConnectorOpen(true)}
-                className="flex items-center justify-between border-t border-[#E8E0D3] px-4 py-3 text-xs font-medium text-[#4A433A] hover:text-[#8D2F2A] cursor-pointer"
-              >
-                <span>知乎依据</span>
-                <span className="inline-flex items-center gap-1.5 text-[#1C1915]">
-                  <span
-                    className={cn(
-                      "h-1.5 w-1.5 rounded-full",
-                      review?.connector.mode === "live" ? "bg-[#1E6B47]" : "bg-[#9CA3AF]",
-                    )}
-                  />
-                  {review?.connector.mode === "live" ? "已连接" : "演示数据"}
-                </span>
-              </button>
+              <div className="border-t border-white/[0.08] p-3">
+                <button
+                  type="button"
+                  onClick={() => setConnectorOpen(true)}
+                  className="flex w-full items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-xs transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <span className="font-medium text-[#D6CEC2]">知乎开放平台</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#FAF7F2]">
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        review?.connector.mode === "live"
+                          ? "bg-[#34D399] shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+                          : "bg-[#E2A857]",
+                      )}
+                    />
+                    {review?.connector.mode === "live" ? "实时" : "演示"}
+                  </span>
+                </button>
+              </div>
             </aside>
 
             {/* Main */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-              <header className="relative flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#E8E0D3] bg-[#FAF7F2]/80 px-4 backdrop-blur-sm sm:px-7">
+            <div className="paper-canvas flex min-w-0 flex-1 flex-col overflow-hidden">
+              <header className="relative flex h-15 shrink-0 items-center justify-between gap-3 border-b border-[#E3DACE] bg-[#FAF7F2]/85 px-4 backdrop-blur-md sm:px-8">
                 {loading ? <span className="ink-progress" aria-hidden /> : null}
                 <div className="flex min-w-0 items-center gap-2.5">
                   <button
@@ -440,23 +478,23 @@ export function App() {
                   >
                     审
                   </button>
-                  <span className="shrink-0 font-serif text-[15px] font-semibold text-[#1C1915]">{pageTitle}</span>
+                  <span className="shrink-0 font-serif text-[15px] font-semibold text-[#161310]">{pageTitle}</span>
                   {view === "review" && review ? (
                     <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-[#766D62] max-sm:hidden">
                       <ChevronRight size={14} strokeWidth={1.6} className="shrink-0" />
-                      <span className="truncate">{review.pack.title}</span>
+                      <span className="truncate font-medium text-[#4A433A]">{review.pack.title}</span>
                     </span>
                   ) : null}
                 </div>
                 {view === "review" && review?.mode === "full" ? (
                   <div className="flex shrink-0 items-center gap-2">
-                    <Button size="sm" variant="secondary" onClick={() => void saveMemo("doc")} disabled={loading}>
+                    <Button size="sm" variant="ink" onClick={() => void saveMemo("doc")} disabled={loading}>
                       <Download size={14} strokeWidth={1.6} />
-                      导出底稿
+                      导出 Word 底稿
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
+                      variant="secondary"
                       className="max-sm:hidden"
                       onClick={() => void saveMemo("md")}
                       disabled={loading}
@@ -469,7 +507,7 @@ export function App() {
               </header>
 
               {/* Mobile nav */}
-              <div className="flex items-center gap-1 overflow-x-auto border-b border-[#E8E0D3] bg-[#F4EFE6] px-3 py-2 md:hidden">
+              <div className="flex items-center gap-1 overflow-x-auto border-b border-[#2B2621] bg-[#1B1815] px-3 py-2 md:hidden">
                 {NAV.map((item) => (
                   <button
                     key={item.key}
@@ -477,14 +515,14 @@ export function App() {
                     onClick={() => go(item.key)}
                     className={cn(
                       "relative whitespace-nowrap rounded-md px-2.5 py-1 text-xs",
-                      view === item.key ? "font-semibold text-[#8D2F2A]" : "text-[#4A433A]",
+                      view === item.key ? "font-semibold text-[#FFFDF9]" : "text-[#B8AFA3]",
                     )}
                   >
                     {view === item.key ? (
                       <motion.span
                         layoutId="nav-pill-mobile"
                         transition={{ type: "spring", stiffness: 520, damping: 40 }}
-                        className="absolute inset-0 rounded-md bg-[#FFFDF9] shadow-[0_1px_2px_rgba(28,25,21,0.08)]"
+                        className="absolute inset-0 rounded-md bg-[#2E2924]"
                       />
                     ) : null}
                     <span className="relative">{item.label}</span>
@@ -493,7 +531,7 @@ export function App() {
               </div>
 
               <main ref={mainRef} className="flex-1 overflow-y-auto">
-                <div className="mx-auto max-w-[1160px] px-4 py-6 sm:px-8 sm:py-7">
+                <div className="mx-auto max-w-[1220px] px-4 py-6 sm:px-8 sm:py-7">
                   {error ? (
                     <div className="mb-4 rounded-lg border border-[#F5C2C2] bg-[#FDF2F2] px-4 py-3 text-[13px] text-[#9B2226]">
                       {error}
@@ -520,11 +558,13 @@ export function App() {
                       selectedId={selectedId}
                       setSelectedId={setSelectedId}
                       onReplaceMaterial={() => setEditorOpen(true)}
+                      onApplyRevisedMaterial={applyMaterial}
                       onResetMaterial={resetTemplateMaterial}
                       onEditRules={() => activeWorkflow && openBuilder({ editing: activeWorkflow })}
                       onUseAsTemplate={() => activeTemplate && openBuilder({ template: activeTemplate })}
                       onInspect={setDetailCard}
                       onOpenUrl={(url) => void bridge.openExternal(url)}
+                      onOpenConnector={() => setConnectorOpen(true)}
                       stampFor={justSavedId === packId ? justSavedId : null}
                       onStampShown={() => setJustSavedId(null)}
                     />
@@ -536,6 +576,7 @@ export function App() {
                       templates={templates}
                       editing={builderSeed.editing}
                       startTemplate={builderSeed.template}
+                      initialPreset={builderSeed.preset ?? null}
                       onSave={saveWorkflow}
                       onDirtyChange={setBuilderDirty}
                     />
@@ -616,7 +657,10 @@ function ViewFallback() {
 function RailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="pt-5">
-      <div className="px-2.5 pb-1 text-[11.5px] font-medium text-[#766D62]">{title}</div>
+      <div className="mb-1.5 flex items-center gap-2 px-3 text-[11px] font-medium tracking-wider text-[#8C8275]">
+        <span>{title}</span>
+        <span className="h-px flex-1 bg-white/[0.07]" aria-hidden />
+      </div>
       <div className="space-y-0.5">{children}</div>
     </div>
   );
@@ -639,18 +683,26 @@ function RailItem({
       onClick={onClick}
       title={label}
       className={cn(
-        "relative flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
-        active ? "font-semibold text-[#1C1915]" : muted ? "text-[#4A433A] hover:bg-[#EAE3D7]/70" : "text-[#1C1915] hover:bg-[#EAE3D7]/70",
+        "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
+        active
+          ? "font-semibold text-[#FFFDF9]"
+          : muted
+            ? "text-[#A79E92] hover:bg-white/[0.05] hover:text-[#FAF7F2]"
+            : "text-[#DDD5C9] hover:bg-white/[0.05] hover:text-[#FFFDF9]",
       )}
     >
       {active ? (
         <motion.span
           layoutId="rail-pill"
           transition={{ type: "spring", stiffness: 520, damping: 40 }}
-          className="absolute inset-0 rounded-lg bg-[#ECE4D7]"
+          className="absolute inset-0 rounded-lg border border-white/[0.09] bg-white/[0.08]"
         />
       ) : null}
-      <FileText size={13} strokeWidth={1.6} className={cn("relative shrink-0", active && "text-[#8D2F2A]")} />
+      <FileText
+        size={13}
+        strokeWidth={1.6}
+        className={cn("relative shrink-0", active ? "text-[#E5736B]" : "text-[#7A7166]")}
+      />
       <span className="relative truncate">{label}</span>
     </button>
   );
